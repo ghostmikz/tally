@@ -27,6 +27,7 @@ func saveSoonLocked() {
 	if saveTimer != nil {
 		saveTimer.Stop()
 	}
+	lastSave = time.Now()
 	saveTimer = time.AfterFunc(time.Second, func() {
 		mu.Lock()
 		b, err := json.Marshal(session{State: st, LastStatus: lastStatus, Saved: time.Now().Unix()})
@@ -70,7 +71,9 @@ func restoreSession() {
 	}
 	st.Music.Volume = old.Music.Volume
 	st.Music.Shuffle = old.Music.Shuffle
-	st.Music.Repeat = old.Music.Repeat
+	if r := old.Music.Repeat; r == "off" || r == "all" || r == "one" {
+		st.Music.Repeat = r
+	}
 	st.Music.Playing = false
 	st.VideoVolume = old.VideoVolume
 	st.Duck, st.DuckLevel = old.Duck, old.DuckLevel
@@ -78,6 +81,10 @@ func restoreSession() {
 	st.Text = old.Text
 	st.LastDeck, st.LastIndex = old.LastDeck, old.LastIndex
 	lastStatus = ss.LastStatus
+	statusStale = true
+	if ss.State.SoundVolume > 0 {
+		st.SoundVolume = ss.State.SoundVolume
+	}
 	if st.Main != nil || st.Bg != nil || st.Music.Track != "" {
 		st.Welcome = false
 		if st.Music.Track != "" {

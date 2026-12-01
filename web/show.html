@@ -63,6 +63,9 @@
   .qr-card img { width: var(--q, 46vh); height: var(--q, 46vh); image-rendering: pixelated; display: block; }
   .qr-card b { display: block; font-size: 3.2vh; font-weight: 600; }
   .qr-card span { display: block; font-size: 2.4vh; color: var(--frost-dim); margin-top: .4vh; }
+  .w-connected { display: none; font-size: 3.2vh; color: var(--frost-dim); max-width: 34vw; line-height: 1.4; }
+  #welcome.connected .qrs, #welcome.connected ol { display: none; }
+  #welcome.connected .w-connected { display: block; }
   .no-net { font-size: 3.4vh; max-width: 34vw; line-height: 1.4; color: var(--frost-dim); }
 
   #notice { position: absolute; left: 50%; bottom: 4vh; transform: translateX(-50%); background: var(--frost); color: var(--midnight);
@@ -93,6 +96,7 @@
       <li><span id="w-step2">Scan the code.</span></li>
       <li><span>If it asks, enter code <span class="code" id="w-code"></span></span></li>
     </ol>
+    <p class="w-connected">Your phone is connected. The code is hidden now, so guests can't use it.</p>
   </div>
   <div class="qrs" id="qrs"></div>
 </div>

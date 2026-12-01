@@ -29,7 +29,7 @@ type Music struct {
 	Volume   int    `json:"volume"`
 	Shuffle  bool   `json:"shuffle"`
 	Playlist string `json:"playlist"`
-	Repeat   bool   `json:"repeat"`
+	Repeat   string `json:"repeat"`
 	Next     string `json:"next"`
 }
 
@@ -46,6 +46,7 @@ type State struct {
 	Music        Music   `json:"music"`
 	VideoPlaying bool    `json:"videoPlaying"`
 	VideoVolume  int     `json:"videoVolume"`
+	SoundVolume  int     `json:"soundVolume"`
 	Duck         bool    `json:"duck"`
 	DuckLevel    int     `json:"duckLevel"`
 	Fade         float64 `json:"fade"`
@@ -71,12 +72,15 @@ type client struct {
 }
 
 var (
-	mu         sync.Mutex
-	st         State
-	seq        int64
-	order      []string
-	clients    = map[*client]bool{}
-	lastStatus json.RawMessage
+	mu          sync.Mutex
+	st          State
+	seq         int64
+	order       []string
+	clients     = map[*client]bool{}
+	lastStatus  json.RawMessage
+	statusStale bool
+	lastSave    time.Time
+	musicErrs   int
 )
 
 func nextSeq() int64 { seq++; return seq }
@@ -101,15 +105,18 @@ func resumeInfo() map[string]any {
 	if s.Video != nil {
 		out["videoSeq"], out["videoPos"] = s.Video.Seq, s.Video.Pos
 	}
-	out["at"] = s.At
+	if !statusStale {
+		out["at"] = s.At
+	}
 	return out
 }
 
 func initState() {
 	seq = time.Now().UnixMilli()
 	st = State{
-		Music:       Music{Volume: 70, Repeat: true},
+		Music:       Music{Volume: 70, Repeat: "all"},
 		VideoVolume: 100,
+		SoundVolume: 80,
 		Duck:        true,
 		DuckLevel:   15,
 		Fade:        0.6,
@@ -255,13 +262,23 @@ func handleReport(w http.ResponseWriter, r *http.Request) {
 				pushStateLocked()
 			}
 		}
-		switch kindOf(rep.Path) {
-		case "video":
-			text = "\"" + name + "\" can't play on this laptop. Convert it to MP4 (H.264), then try again."
-		case "audio":
-			text = "Skipped \"" + name + "\". It can't play on this laptop. Convert it to MP3."
-		default:
-			text = "\"" + name + "\" can't be shown. Save it again as JPG or PNG."
+		if rep.Where == "music" {
+			musicErrs++
+		}
+		if rep.Where == "music" && musicErrs >= 5 {
+			st.Music.Playing = false
+			musicErrs = 0
+			pushStateLocked()
+			text = "Stopped the music: 5 songs in a row couldn't play. Check the music folder."
+		} else {
+			switch kindOf(rep.Path) {
+			case "video":
+				text = "\"" + name + "\" can't play on this laptop. Convert it to MP4 (H.264), then try again."
+			case "audio":
+				text = "Skipped \"" + name + "\". It can't play on this laptop. Convert it to MP3."
+			default:
+				text = "\"" + name + "\" can't be shown. Save it again as JPG or PNG."
+			}
 		}
 		b, _ := json.Marshal(map[string]string{"text": text})
 		msg := []byte(fmt.Sprintf("event: notice\ndata: %s\n\n", b))
@@ -284,6 +301,16 @@ func handleReport(w http.ResponseWriter, r *http.Request) {
 	}
 	if rep.Status != nil {
 		lastStatus = rep.Status
+		statusStale = false
+		var p struct {
+			Music struct{ Pos float64 } `json:"music"`
+		}
+		if json.Unmarshal(rep.Status, &p) == nil && p.Music.Pos > 3 {
+			musicErrs = 0
+		}
+		if st.Music.Playing && time.Since(lastSave) > 10*time.Second {
+			saveSoonLocked()
+		}
 		b := []byte(fmt.Sprintf("event: status\ndata: %s\n\n", rep.Status))
 		for c := range clients {
 			if !c.show {
@@ -405,6 +432,8 @@ func apply(c Cmd, fromRemote bool) string {
 		fx("videoSeek", map[string]any{"t": num(c, 0)})
 	case "video.volume":
 		st.VideoVolume = clamp(int(num(c, 100)), 0, 100)
+	case "sound.volume":
+		st.SoundVolume = clamp(int(num(c, 80)), 0, 100)
 	case "video.loop":
 		if st.Main != nil && st.Main.Kind == "video" {
 			st.Main.Loop = boolArg(c, st.Main.Loop)
@@ -499,7 +528,19 @@ func apply(c Cmd, fromRemote bool) string {
 		st.Music.Shuffle = boolArg(c, st.Music.Shuffle)
 		buildOrder()
 	case "music.repeat":
-		st.Music.Repeat = boolArg(c, st.Music.Repeat)
+		switch c.Str {
+		case "off", "all", "one":
+			st.Music.Repeat = c.Str
+		default:
+			switch st.Music.Repeat {
+			case "off":
+				st.Music.Repeat = "all"
+			case "all":
+				st.Music.Repeat = "one"
+			default:
+				st.Music.Repeat = "off"
+			}
+		}
 
 	case "sound.play":
 		if !libHas(c.Path) {
@@ -548,6 +589,9 @@ func apply(c Cmd, fromRemote bool) string {
 	case "library.rescan":
 		go scanLibrary(true)
 	case "show.open":
+		if st.Shows > 0 {
+			return "The show screen is already open on the laptop. Use Reload show screen if it looks stuck."
+		}
 		go openShowWindow()
 	case "show.reload":
 		fx("reload", nil)
@@ -612,11 +656,14 @@ func peekNext() string {
 	if len(order) == 0 {
 		return ""
 	}
+	if st.Music.Repeat == "one" && st.Music.Track != "" {
+		return st.Music.Track
+	}
 	i := orderIndex()
 	if i+1 < len(order) {
 		return order[i+1]
 	}
-	if st.Music.Repeat || st.Music.Shuffle {
+	if st.Music.Repeat == "all" {
 		return order[0]
 	}
 	return ""
@@ -629,9 +676,13 @@ func advance(d int, manual bool) bool {
 			return false
 		}
 	}
+	if !manual && st.Music.Repeat == "one" && st.Music.Track != "" {
+		st.Music.Seq = nextSeq()
+		return true
+	}
 	i := orderIndex() + d
 	if i >= len(order) {
-		if !manual && !st.Music.Repeat && !st.Music.Shuffle {
+		if !manual && st.Music.Repeat != "all" {
 			return false
 		}
 		if st.Music.Shuffle {

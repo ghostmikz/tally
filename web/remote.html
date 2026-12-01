@@ -70,7 +70,7 @@
       <div class="transport">
         <button class="btn icon" data-act="video.restart" aria-label="Restart video"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
         <button class="btn icon play" id="video-play" data-act="video.toggle" aria-label="Play or pause video"></button>
-        <button class="btn icon text-toggle" id="video-loop" data-act="video.loop" aria-pressed="false">Loop</button>
+        <button class="btn icon mode" id="video-loop" data-act="video.loop" aria-pressed="false" aria-label="Loop video"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
       </div>
       <label class="slider"><span>Video volume</span><b id="video-vol-n"></b><input type="range" min="0" max="100" id="video-vol"></label>
     </div>
@@ -167,11 +167,11 @@
       <div class="scrub" id="m-prog"><div class="bar"></div></div>
       <div class="times"><span id="m-pos">0:00</span><span id="m-dur">0:00</span></div>
       <div class="transport">
-        <button class="btn icon text-toggle" id="m-shuffle" data-act="music.shuffle" aria-pressed="false">Shuffle</button>
+        <button class="btn icon mode" id="m-shuffle" data-act="music.shuffle" aria-pressed="false" aria-label="Shuffle"><svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg></button>
         <button class="btn icon" data-act="music.prev" aria-label="Previous song"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
         <button class="btn icon play" id="m-play" data-act="music.toggle" aria-label="Play or pause music"></button>
         <button class="btn icon" data-act="music.next" aria-label="Next song"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
-        <button class="btn icon text-toggle" id="m-repeat" data-act="music.repeat" aria-pressed="false">Repeat</button>
+        <button class="btn icon mode" id="m-repeat" data-act="music.repeat" aria-pressed="false" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg><b class="one">1</b></button>
       </div>
       <label class="slider"><span>Volume</span><b id="m-vol-n"></b><input type="range" min="0" max="100" id="m-vol"></label>
     </div>
@@ -189,6 +189,7 @@
 
   <!-- SOUNDS -->
   <section class="view" data-view="sounds">
+    <label class="slider sound-vol"><span>Sound effects volume</span><b id="snd-vol-n"></b><input type="range" min="0" max="100" id="snd-vol"></label>
     <div class="pads" id="pads"></div>
     <div id="sounds-empty" class="empty hidden">
       <p class="empty-title">No sound effects yet</p>
@@ -250,12 +251,14 @@
     <p><b>Laptop keys</b> if your phone dies: arrows change slides, B blackout, M music, N next song, Space video, C clear, W welcome screen.</p>
     <p><b>On a computer</b> you can use keys here too: arrows change slides, B blackout, M music, N next song.</p>
     <p><b>On a phone</b> swipe the big slide left or right to change slides.</p>
-    <p><b>Your phone:</b> set a longer screen timeout so it doesn't lock mid-party.</p>
+    <p><b>Your phone:</b> Tally tries to keep your screen on while this page is open. If it still locks, set a longer screen timeout in your phone's settings.</p>
+    <p><b>Guests:</b> once your phone is connected, the welcome screen hides the code, so guests can't take over.</p>
     <button class="btn wide" id="help-close">Close</button>
   </div>
 </div>
 
 <div id="toast" role="status"></div>
+<video id="keepawake" src="/keepawake.mp4" muted playsinline loop preload="auto" aria-hidden="true" tabindex="-1"></video>
 <script src="/remote.js"></script>
 </body>
 </html>

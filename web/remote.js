@@ -2,7 +2,7 @@
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 const mediaURL = (p) => "/media/" + p.split("/").map(encodeURIComponent).join("/");
-const thumbURL = (p) => "/thumb?p=" + encodeURIComponent(p);
+const thumbURL = (p) => "/thumb?p=" + encodeURIComponent(p) + (LIB ? "&v=" + LIB.version : "");
 const ICON_PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
 const ICON_PAUSE = '<svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>';
 
@@ -57,7 +57,16 @@ $("#login-form").addEventListener("submit", async (e) => {
   if (await checkCode()) {
     localStorage.setItem("pc-code", code);
     $("#code-err").textContent = "";
-    start();
+    /* keep this phone's screen on: a tiny silent video playing in the page */
+const keepAwake = $("#keepawake");
+function wake() {
+  const p = keepAwake.play();
+  if (p && p.catch) p.catch(() => {});
+}
+document.addEventListener("pointerup", wake, { once: true });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wake(); });
+
+start();
   } else {
     $("#code-err").textContent = lockedOut
       ? "Too many wrong codes from this phone. Wait 5 minutes, then try again."
@@ -68,7 +77,7 @@ $("#login-form").addEventListener("submit", async (e) => {
 /* ---------- talking to the laptop ---------- */
 function buzz() { if (navigator.vibrate) try { navigator.vibrate(8); } catch (e) {} }
 
-const QUIET = new Set(["music.volume", "video.volume", "settings", "music.seek", "video.seek"]);
+const QUIET = new Set(["music.volume", "video.volume", "sound.volume", "settings", "music.seek", "video.seek"]);
 async function api(action, extra) {
   if (!QUIET.has(action)) buzz();
   try {
@@ -181,7 +190,10 @@ function showTab(name) {
   if (!$('.view[data-view="' + name + '"]')) name = "screen";
   if (curTab) tabScroll[curTab] = window.scrollY;
   curTab = name;
-  $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
+  $$("#tabs button").forEach((b) => {
+    b.classList.toggle("on", b.dataset.tab === name);
+    if (b.dataset.tab === name) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
   $$(".view").forEach((v) => v.classList.toggle("on", v.dataset.view === name));
   localStorage.setItem("pc-tab", name);
   window.scrollTo(0, tabScroll[name] || 0);
@@ -230,6 +242,12 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
 });
 
+$("#m-repeat").addEventListener("click", () => {
+  const cur = (S && S.music.repeat) || "off";
+  toast(cur === "off" ? "Repeat all" : cur === "all" ? "Repeat one song" : "Repeat off", 1400);
+});
+$("#m-shuffle").addEventListener("click", () => toast(S && S.music.shuffle ? "Shuffle off" : "Shuffle on", 1400));
+
 $("#stop-all").addEventListener("click", () => {
   if (confirm("Stop the music, video and sounds, and clear the screen?")) api("stop.all");
 });
@@ -264,6 +282,7 @@ const pct = (v) => Math.round(v) + "%";
 const secs = (v) => (+v === 0 ? "Off" : (+v).toFixed(1).replace(/\.0$/, "") + " s");
 bindSlider("m-vol", (v) => api("music.volume", { value: v }), pct);
 bindSlider("video-vol", (v) => api("video.volume", { value: v }), pct);
+bindSlider("snd-vol", (v) => api("sound.volume", { value: v }), pct);
 bindSlider("set-fade", (v) => api("settings", { key: "fade", value: v }), secs);
 bindSlider("set-xf", (v) => api("settings", { key: "crossfade", value: v }), secs);
 bindSlider("set-ducklvl", (v) => api("settings", { key: "duckLevel", value: v }), pct);
@@ -320,9 +339,14 @@ function thumbButton(path, caption, cls) {
 const lazyVideo = new IntersectionObserver((entries) => {
   entries.forEach((en) => {
     if (en.isIntersecting && en.target.dataset.src) {
-      en.target.src = en.target.dataset.src;
-      delete en.target.dataset.src;
-      lazyVideo.unobserve(en.target);
+      const v = en.target;
+      v.src = v.dataset.src;
+      delete v.dataset.src;
+      lazyVideo.unobserve(v);
+      v.addEventListener("loadedmetadata", () => {
+        const p = v.play();
+        if (p && p.then) p.then(() => setTimeout(() => v.pause(), 120)).catch(() => {});
+      }, { once: true });
     }
   });
 }, { rootMargin: "200px" });
@@ -558,6 +582,7 @@ function render() {
     setPressed("video-loop", !!main.loop);
   }
   setSlider("video-vol", S.videoVolume, pct);
+  setSlider("snd-vol", S.soundVolume, pct);
   setSwitch("t-welcome", S.welcome);
   setSwitch("set-duck", S.duck);
   setSlider("set-fade", S.fade, secs);
@@ -614,11 +639,17 @@ function render() {
   $("#m-title").textContent = title;
   $("#mini-title").textContent = m.track ? title : "No music playing";
   const plName = m.playlist ? m.playlist + " playlist. " : "";
-  $("#m-next").textContent = m.track ? plName + (m.next ? "Up next: " + nameOf(m.next) : "Last song in the list") : "Pick a playlist or a song below";
+  $("#m-next").textContent = !m.track ? "Pick a playlist or a song below"
+    : m.repeat === "one" ? plName + "Repeating this song"
+    : plName + (m.next ? "Up next: " + nameOf(m.next) : "Last song in the list");
   setPlayIcon($("#m-play"), m.playing);
   setPlayIcon($("#mini-play"), m.playing);
   setPressed("m-shuffle", m.shuffle);
-  setPressed("m-repeat", m.repeat);
+  const rmode = m.repeat || "off";
+  setPressed("m-repeat", rmode !== "off");
+  $("#m-repeat").classList.toggle("is-one", rmode === "one");
+  $("#m-repeat").setAttribute("aria-label", rmode === "one" ? "Repeat one song" : rmode === "all" ? "Repeat all" : "Repeat off");
+  $("#m-shuffle").setAttribute("aria-label", m.shuffle ? "Shuffle on" : "Shuffle off");
   setSlider("m-vol", m.volume, pct);
 
   // text

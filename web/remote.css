@@ -19,7 +19,9 @@ html, body { margin: 0; background: var(--midnight); color: var(--frost);
   font: 16px/1.45 "Onest", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 body { padding-bottom: calc(var(--tabs) + var(--mini) + env(safe-area-inset-bottom) + 24px); overscroll-behavior-y: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
-button { cursor: pointer; }
+button { cursor: pointer; touch-action: manipulation; }
+#keepawake { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0.01; pointer-events: none; }
+.sound-vol { padding-top: 16px; }
 .hidden { display: none !important; }
 :focus-visible { outline: 2px solid var(--champagne); outline-offset: 2px; }
 
@@ -96,6 +98,13 @@ h2 { font-size: 15px; font-weight: 600; margin: 26px 0 10px; display: flex; alig
 .btn.icon.play svg { width: 28px; height: 28px; }
 .btn.text-toggle { font-size: 13px; font-weight: 600; color: var(--frost-dim); min-width: 64px; min-height: 36px; border-radius: 99px; }
 .btn.text-toggle[aria-pressed=true] { color: var(--midnight); background: var(--frost); }
+.btn.mode { position: relative; color: #7d88a8; min-width: 48px; }
+.btn.mode svg { width: 22px; height: 22px; }
+.btn.mode[aria-pressed=true] { color: var(--frost); }
+.btn.mode[aria-pressed=true]::after { content: ""; position: absolute; left: 50%; bottom: 4px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--frost); }
+.btn.mode .one { display: none; position: absolute; top: 6px; right: 8px; min-width: 14px; height: 14px; border-radius: 7px; background: var(--frost);
+  color: var(--midnight); font-size: 10px; font-weight: 700; line-height: 14px; text-align: center; }
+.btn.mode.is-one .one { display: block; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
 
 /* switch */
@@ -189,7 +198,7 @@ figure { margin: 0; }
 .track:active { background: var(--panel); }
 
 /* sound pads */
-.pads { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-top: 18px; }
+.pads { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-top: 14px; }
 .pad { min-height: 104px; border-radius: 18px; border: 0; background: var(--panel); font-weight: 600; font-size: 16px;
   padding: 14px; text-align: left; display: flex; align-items: flex-end; line-height: 1.25; transition: background .12s, transform .1s var(--ease); }
 .pad:active, .pad.hit { background: var(--champagne); color: var(--champagne-ink); transform: scale(.97); }

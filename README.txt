@@ -14,7 +14,9 @@ START
      media/sounds   short sound effects (applause, drum roll...)
    Subfolders are fine.
 2. Connect the laptop and your phone to the same Wi-Fi (a phone hotspot works).
-3. Double-click tally.exe (Linux: ./tally).
+3. Unzip first (right-click the zip, Extract All). Then double-click tally.exe
+   in the extracted folder (Linux: ./tally). Starting it twice is safe: the
+   second one just tells you it's already running.
    - Windows may say "Windows protected your PC": click More info, then Run anyway.
    - If Windows asks about the firewall: click Allow.
 4. The show screen opens full-screen. Scan the QR code with your phone.
@@ -54,7 +56,10 @@ TIPS
 - Test everything once with the real speaker and monitor before the party.
 - Plug the laptop in. Tally keeps the screen awake while the show screen is
   open, but don't close the laptop lid unless Windows is set to keep running.
-- Set your phone's screen timeout longer, or the remote will lock.
+- Tally tries to keep your phone's screen on. If it still locks, set a longer
+  screen timeout on the phone.
+- Once your phone is connected, the welcome screen hides the code so guests
+  can't take over.
 - If there is no sound on the show screen, click it once on the laptop.
 
 settings.json

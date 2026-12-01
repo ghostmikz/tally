@@ -276,6 +276,27 @@ func rescan() []string {
 	}
 
 	l.Notes = append(append([]string(nil), lastConvertNotes...), unsupportedNotes()...)
+	if l.Music == nil {
+		l.Music = []MediaFile{}
+	}
+	if l.Videos == nil {
+		l.Videos = []MediaFile{}
+	}
+	if l.Images == nil {
+		l.Images = []MediaFile{}
+	}
+	if l.Sounds == nil {
+		l.Sounds = []MediaFile{}
+	}
+	if l.Decks == nil {
+		l.Decks = []Deck{}
+	}
+	if l.Playlists == nil {
+		l.Playlists = []Playlist{}
+	}
+	if l.Notes == nil {
+		l.Notes = []string{}
+	}
 	l.Version = time.Now().UnixMilli()
 
 	libMu.Lock()

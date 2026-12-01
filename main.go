@@ -50,6 +50,24 @@ func main() {
 	}
 	loadSettings()
 
+	if warnTempFolder() {
+		waitExit()
+		return
+	}
+	if running, shows := alreadyRunning(settings.Port); running {
+		fmt.Println()
+		fmt.Println("  Tally is already running on this laptop. Use the black window that's already open.")
+		if shows == 0 && settings.OpenShowWindow {
+			fmt.Println("  Its show screen was closed, so it's opening again.")
+			port = settings.Port
+			openShowWindow()
+		}
+		fmt.Println()
+		fmt.Println("  This window closes by itself.")
+		time.Sleep(6 * time.Second)
+		return
+	}
+
 	ln, p, err := listen(settings.Port)
 	if err != nil {
 		fmt.Println("Could not start the server:", err)
@@ -153,6 +171,40 @@ func loadSettings() {
 	}
 }
 
+func alreadyRunning(p int) (bool, int) {
+	c := http.Client{Timeout: 800 * time.Millisecond}
+	resp, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/api/info", p))
+	if err != nil {
+		return false, 0
+	}
+	defer resp.Body.Close()
+	var info struct {
+		Addrs *[]Addr `json:"addrs"`
+		Shows int     `json:"shows"`
+	}
+	if json.NewDecoder(resp.Body).Decode(&info) != nil || info.Addrs == nil {
+		return false, 0
+	}
+	return true, info.Shows
+}
+
+func warnTempFolder() bool {
+	low := strings.ToLower(baseDir)
+	tmp := strings.ToLower(os.TempDir())
+	if tmp == "" || !strings.HasPrefix(low, tmp) {
+		return false
+	}
+	if !strings.Contains(low, ".zip") && !strings.Contains(low, "rar$") && !strings.Contains(low, "7z") && !strings.Contains(low, "temp1_") {
+		return false
+	}
+	fmt.Println()
+	fmt.Println("  Tally is running from inside the zip file, so it can't find your media folder.")
+	fmt.Println("  Close this window, right-click the zip, pick Extract All, and start Tally")
+	fmt.Println("  from the extracted folder.")
+	fmt.Println()
+	return true
+}
+
 func listen(start int) (net.Listener, int, error) {
 	var lastErr error
 	for p := start; p < start+20; p++ {
@@ -254,6 +306,9 @@ func handleInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	if isLocal(r) {
 		info["code"] = settings.RemoteCode
+		mu.Lock()
+		info["shows"] = st.Shows
+		mu.Unlock()
 	}
 	writeJSON(w, info)
 }

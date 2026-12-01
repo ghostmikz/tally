@@ -226,7 +226,8 @@ func openShowWindow() {
 			args = append(args, "--edge-kiosk-type=fullscreen")
 		}
 		args = append(args, url)
-		if err := exec.Command(c, args...).Start(); err == nil {
+		if cmd := exec.Command(c, args...); cmd.Start() == nil {
+			go cmd.Wait()
 			fmt.Println("  Opened the show screen in", filepath.Base(c), "(press Alt+F4 on the laptop to close it)")
 			return
 		}

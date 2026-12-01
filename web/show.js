@@ -94,7 +94,14 @@ class Layer {
       el.addEventListener("error", () => {
         if (this.pane === pane && el.getAttribute("src")) report({ event: "mediaError", path: item.path, where: this.isMain ? "main" : "bg", seq: item.seq });
       });
-      if (MIRROR) { el.muted = true; el.preload = "metadata"; }
+      if (MIRROR) {
+        el.muted = true;
+        el.preload = "metadata";
+        el.addEventListener("loadedmetadata", () => {
+          const p = el.play();
+          if (p && p.then) p.then(() => setTimeout(() => el.pause(), 120)).catch(() => {});
+        }, { once: true });
+      }
       el.dataset.wantPlay = "1";
       if (this.isMain) {
         const seq = item.seq;
@@ -307,6 +314,7 @@ const sounds = new Set();
 function playSound(path) {
   if (silent()) return;
   const a = new Audio(mediaURL(path));
+  a.volume = S ? Math.max(0, Math.min(1, S.soundVolume / 100)) : 0.8;
   sounds.add(a);
   a.addEventListener("ended", () => sounds.delete(a));
   tryPlay(a);
@@ -365,6 +373,7 @@ function apply() {
   setText(S.text);
   $("#black").classList.toggle("on", S.black);
   $("#welcome").classList.toggle("on", S.welcome);
+  $("#welcome").classList.toggle("connected", S.remotes > 0);
 }
 
 function onFx(f) {

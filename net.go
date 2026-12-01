@@ -24,7 +24,7 @@ var (
 func currentAddrs() []Addr {
 	addrMu.RLock()
 	defer addrMu.RUnlock()
-	return append([]Addr(nil), addrs...)
+	return append([]Addr{}, addrs...)
 }
 
 func remoteURL() string {
