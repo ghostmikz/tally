@@ -19,22 +19,26 @@ START
    - If Windows asks about the firewall: click Allow.
 4. The show screen opens full-screen. Scan the QR code with your phone.
    The 4-digit code is in the black window (and in settings.json).
-5. Keep the black window open during the party. Closing it stops everything.
+5. Keep the black window open during the party. If it gets closed by
+   accident, start Tally again: it comes back the way it was (music paused).
+6. New files you put in the media folder show up by themselves after a
+   few seconds. No need to restart.
 
 POWERPOINT
 - Drop the .pptx in media/slides. The app turns it into slides by itself
   using PowerPoint (needs PowerPoint installed). It takes a few seconds per file.
-- If you edit the .pptx later, press "Rescan media" on the phone.
+- If you edit the .pptx later, save it and the slides update by themselves.
 - Animations, transitions and videos inside slides do not carry over.
   Put those videos in media/videos and play them from the Media tab.
 - No PowerPoint? In PowerPoint/Google Slides export the slides as PNG images
   and put them in a folder inside media/slides (one folder = one slideshow).
 
 SECOND MONITOR / PROJECTOR
-- Easiest: press Win+P and pick "Second screen only" or "Duplicate".
-- To keep the laptop screen free ("Extend"), set show_window_x in
-  settings.json to the laptop screen width (for example 1920), then restart.
-  Or on Windows, open the show screen, press Win+Shift+Right Arrow.
+- Press Win+P and pick "Extend". Tally finds the second screen by itself and
+  opens the show screen there, so the laptop screen stays free.
+- If it still opens on the wrong screen: click it, press Win+Shift+Right Arrow.
+- Sound: when a TV or projector is plugged in, Windows may send the sound to it.
+  Click the speaker icon in the taskbar and pick the speaker you want.
 
 LAPTOP KEYS (if your phone dies, click the show screen first)
   Right / Left arrows   next / previous slide
@@ -48,7 +52,8 @@ LAPTOP KEYS (if your phone dies, click the show screen first)
 
 TIPS
 - Test everything once with the real speaker and monitor before the party.
-- Plug the laptop in. Turn off sleep in Windows power settings.
+- Plug the laptop in. Tally keeps the screen awake while the show screen is
+  open, but don't close the laptop lid unless Windows is set to keep running.
 - Set your phone's screen timeout longer, or the remote will lock.
 - If there is no sound on the show screen, click it once on the laptop.
 
@@ -56,5 +61,6 @@ settings.json
   port              network port (default 8080)
   remote_code       code the phone needs
   open_show_window  open the show screen on start (true/false)
-  show_window_x/y   where the show window opens (for a second monitor)
+  show_window_x/y   where the show window opens. Leave both at 0 to find the
+                    second screen by itself
   browser           full path to a browser if Edge/Chrome is not found

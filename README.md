@@ -2,7 +2,7 @@
 
 Run a party's screen and speakers from your phone. One laptop drives the monitor and the
 speaker; you walk around with your phone and switch slides, videos, pictures, music,
-messages and a New Year countdown.
+and messages.
 
 - One `tally.exe` (or `tally` on Linux). Nothing to install on the laptop.
 - Phone, tablet and desktop remote in the browser, with a live preview of the screen.

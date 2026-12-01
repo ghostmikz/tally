@@ -78,10 +78,6 @@
     <h2>Extras</h2>
     <div class="rows">
       <div class="row">
-        <span class="row-label">Clock in the corner</span>
-        <button class="switch" id="t-clock" data-act="clock" role="switch" aria-checked="false" aria-label="Clock in the corner"></button>
-      </div>
-      <div class="row">
         <span class="row-label">QR welcome screen</span>
         <button class="switch" id="t-welcome" data-act="welcome" role="switch" aria-checked="false" aria-label="QR welcome screen"></button>
       </div>
@@ -118,6 +114,10 @@
       <button class="btn" id="btn-help">Help</button>
     </div>
     <p class="foot" id="devices"></p>
+    <div id="notes-wrap" class="hidden">
+      <h2>Files that were skipped</h2>
+      <ul class="notes" id="notes"></ul>
+    </div>
    </div></div>
   </section>
 
@@ -126,7 +126,7 @@
     <nav class="under-tabs" id="deck-chips" aria-label="Slideshows"></nav>
     <div id="slides-empty" class="empty hidden">
       <p class="empty-title">No slides yet</p>
-      <p>Put .pptx files, or folders of slide images, in <b>media/slides</b> on the laptop. Then tap Rescan media on the Screen tab.</p>
+      <p>Put .pptx files, or folders of slide images, in <b>media/slides</b> on the laptop. They show up here by themselves.</p>
     </div>
     <div id="slides-main">
       <div class="stage">
@@ -182,7 +182,7 @@
     <div class="tracks" id="m-list"></div>
     <div id="music-empty" class="empty hidden">
       <p class="empty-title">No songs yet</p>
-      <p>Put mp3, m4a, wav or flac files in <b>media/music</b> on the laptop. Make a folder for each playlist, like <b>Dinner</b> or <b>Dancing</b>. Then tap Rescan media on the Screen tab.</p>
+      <p>Put mp3, m4a, wav or flac files in <b>media/music</b> on the laptop. Make a folder for each playlist, like <b>Dinner</b> or <b>Dancing</b>. They show up here by themselves.</p>
     </div>
    </div></div>
   </section>
@@ -197,15 +197,15 @@
     <button class="btn wide" data-act="sound.stop">Stop all sounds</button>
   </section>
 
-  <!-- TEXT + COUNTDOWN -->
+  <!-- MESSAGES -->
   <section class="view" data-view="text">
-   <div class="cols"><div class="col">
+   <div class="cols one"><div class="col">
     <h2>Message</h2>
     <textarea id="t-msg" rows="3" placeholder="Type what the screen should say"></textarea>
     <div class="styles" id="t-style" role="radiogroup" aria-label="Message style">
-      <button data-v="center" class="on" role="radio"><span class="mini mini-center"><i></i></span>Big</button>
-      <button data-v="lower" role="radio"><span class="mini mini-lower"><i></i></span>Corner</button>
-      <button data-v="ticker" role="radio"><span class="mini mini-ticker"><i></i></span>Scrolling</button>
+      <button data-v="center" class="on" role="radio"><span class="style-pic pic-center"><i></i></span>Big</button>
+      <button data-v="lower" role="radio"><span class="style-pic pic-lower"><i></i></span>Corner</button>
+      <button data-v="ticker" role="radio"><span class="style-pic pic-ticker"><i></i></span>Scrolling</button>
     </div>
     <div class="pair">
       <button class="btn" data-act="text.hide">Hide message</button>
@@ -213,32 +213,6 @@
     </div>
     <div class="recent" id="t-recent"></div>
 
-   </div><div class="col">
-    <h2>Countdown <span class="h2-sub" id="cd-live"></span></h2>
-    <button class="btn take wide first" id="cd-ny">Count down to midnight</button>
-    <div class="rows">
-      <div class="row">
-        <input type="time" id="cd-at" step="1" aria-label="Time to count to">
-        <button class="btn sm" id="cd-at-go">Count to this time</button>
-      </div>
-      <div class="row">
-        <input type="number" id="cd-min" min="0.1" step="0.5" placeholder="Minutes" aria-label="Minutes">
-        <button class="btn sm" id="cd-min-go">Start timer</button>
-      </div>
-    </div>
-    <label class="field"><span>Words above the numbers</span><input id="cd-label" placeholder="2027 is almost here"></label>
-    <label class="field"><span>Words at zero</span><input id="cd-end" placeholder="Happy New Year!"></label>
-    <label class="field"><span>Also play at zero</span><select id="cd-zero"></select></label>
-    <div class="rows">
-      <div class="row">
-        <span class="row-label">Show the countdown</span>
-        <button class="switch" id="cd-vis" data-act="countdown.show" role="switch" aria-checked="false" aria-label="Show the countdown"></button>
-      </div>
-    </div>
-    <div class="pair">
-      <button class="btn" id="cd-test">Try 10 seconds</button>
-      <button class="btn danger" data-act="countdown.cancel">Cancel countdown</button>
-    </div>
    </div></div>
   </section>
 </main>
@@ -269,7 +243,7 @@
   <div class="sheet-back"></div>
   <div class="sheet-box help-box">
     <h2 id="help-title">How it works</h2>
-    <p><b>Files</b> live in the media folder next to the app on the laptop: music, videos, images, slides and sounds. After adding files, tap Rescan media.</p>
+    <p><b>Files</b> live in the media folder next to the app on the laptop: music, videos, images, slides and sounds. New files show up by themselves.</p>
     <p><b>PowerPoint</b> files in media/slides turn into slides by themselves. Animations and videos inside slides don't carry over, so put those videos in media/videos.</p>
     <p><b>Playlists</b> are folders inside media/music, like media/music/Dancing. Each folder shows up as a playlist on the Music tab.</p>
     <p><b>Layers:</b> the background stays behind everything. Slides, pictures and videos play on top of it. Clear goes back to the background.</p>

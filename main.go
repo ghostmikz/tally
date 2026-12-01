@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -28,12 +28,10 @@ type Settings struct {
 }
 
 var (
-	baseDir   string
-	mediaDir  string
-	settings  Settings
-	remoteURL string
-	allURLs   []string
-	port      int
+	baseDir  string
+	mediaDir string
+	settings Settings
+	port     int
 )
 
 func main() {
@@ -45,6 +43,7 @@ func main() {
 	if baseDir == "" || strings.Contains(baseDir, "go-build") {
 		baseDir, _ = os.Getwd()
 	}
+	setupConsole()
 	mediaDir = filepath.Join(baseDir, "media")
 	for _, d := range []string{"music", "videos", "images", "slides", "sounds"} {
 		os.MkdirAll(filepath.Join(mediaDir, d), 0o755)
@@ -59,18 +58,14 @@ func main() {
 	}
 	port = p
 
-	ips := lanIPs()
-	for _, ip := range ips {
-		allURLs = append(allURLs, fmt.Sprintf("http://%s:%d", ip, port))
-	}
-	if len(allURLs) > 0 {
-		remoteURL = allURLs[0]
-	} else {
-		remoteURL = fmt.Sprintf("http://localhost:%d", port)
-	}
+	addrs = scanAddrs()
+	go watchAddrs()
 
 	initState()
-	go scanLibrary(true)
+	go func() {
+		scanLibrary(true)
+		watchMedia()
+	}()
 
 	mux := http.NewServeMux()
 	web, _ := fs.Sub(webFS, "web")
@@ -170,85 +165,20 @@ func listen(start int) (net.Listener, int, error) {
 	return nil, 0, lastErr
 }
 
-func lanIPs() []string {
-	type cand struct {
-		ip    string
-		score int
-	}
-	var list []cand
-	ifaces, _ := net.Interfaces()
-	for _, ifc := range ifaces {
-		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 {
-			continue
-		}
-		name := strings.ToLower(ifc.Name)
-		score := 0
-		for _, bad := range []string{"docker", "veth", "br-", "virbr", "vbox", "vmnet", "vethernet", "wsl", "hyper-v", "tailscale", "zt", "tun", "tap"} {
-			if strings.Contains(name, bad) {
-				score -= 10
-			}
-		}
-		if strings.Contains(name, "wi-fi") || strings.Contains(name, "wlan") || strings.HasPrefix(name, "wl") {
-			score += 3
-		}
-		addrs, _ := ifc.Addrs()
-		for _, a := range addrs {
-			ipn, ok := a.(*net.IPNet)
-			if !ok {
-				continue
-			}
-			ip4 := ipn.IP.To4()
-			if ip4 == nil || ip4.IsLinkLocalUnicast() {
-				continue
-			}
-			s := score
-			switch {
-			case ip4[0] == 192 && ip4[1] == 168:
-				s += 5
-			case ip4[0] == 10:
-				s += 4
-			case ip4[0] == 172 && ip4[1] >= 16 && ip4[1] <= 31:
-				s += 2
-			}
-			list = append(list, cand{ip4.String(), s})
-		}
-	}
-	sort.SliceStable(list, func(i, j int) bool { return list[i].score > list[j].score })
-	var out []string
-	for _, c := range list {
-		out = append(out, c.ip)
-	}
-	return out
-}
-
-func remoteLink() string {
-	return remoteURL + "/?code=" + settings.RemoteCode
-}
-
 func printBanner() {
 	fmt.Println()
 	fmt.Println("  TALLY is running. Keep this window open.")
 	fmt.Println()
-	fmt.Println("  On your phone (same Wi-Fi as this laptop), scan the code or open:")
-	fmt.Println()
-	fmt.Println("     " + remoteLink())
-	for _, u := range allURLs[min(1, len(allURLs)):] {
-		fmt.Println("     (or " + u + ")")
-	}
-	fmt.Println()
+	fmt.Println("  On your phone, scan the code or open the link.")
+	fmt.Println("  Your phone must be on the same network as this laptop.")
+	printAddrs()
 	fmt.Println("  Remote code: " + settings.RemoteCode)
-	if len(allURLs) == 0 {
-		fmt.Println()
-		fmt.Println("  WARNING: this laptop is not on a network. Connect to Wi-Fi (or a phone hotspot),")
-		fmt.Println("  then close this window and start Tally again.")
-	}
-	fmt.Println()
-	printQR(remoteLink())
 	fmt.Println()
 	fmt.Printf("  Show screen: http://localhost:%d/show\n", port)
 	fmt.Println("  Media folder: " + mediaDir)
 	fmt.Println()
-	fmt.Println("  If the phone can't connect: when Windows asks about the firewall, click Allow.")
+	fmt.Println("  If the phone can't connect: when Windows asks about the firewall, tick both")
+	fmt.Println("  Private and Public networks, then click Allow.")
 	fmt.Println()
 }
 
@@ -266,6 +196,19 @@ func isLocal(r *http.Request) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+var (
+	failMu sync.Mutex
+	fails  = map[string][]time.Time{}
+)
+
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
 func authorized(r *http.Request) bool {
 	if isLocal(r) {
 		return true
@@ -274,14 +217,38 @@ func authorized(r *http.Request) bool {
 	if code == "" {
 		code = r.Header.Get("X-Remote-Code")
 	}
-	return code == settings.RemoteCode
+	ip := clientIP(r)
+	failMu.Lock()
+	defer failMu.Unlock()
+	recent := fails[ip][:0]
+	for _, t := range fails[ip] {
+		if time.Since(t) < 5*time.Minute {
+			recent = append(recent, t)
+		}
+	}
+	fails[ip] = recent
+	if len(recent) >= 10 {
+		return false
+	}
+	if code == settings.RemoteCode {
+		return true
+	}
+	if code != "" {
+		fails[ip] = append(fails[ip], time.Now())
+	}
+	return false
 }
 
 func handleInfo(w http.ResponseWriter, r *http.Request) {
+	ok := authorized(r)
+	failMu.Lock()
+	locked := !ok && len(fails[clientIP(r)]) >= 10
+	failMu.Unlock()
 	info := map[string]any{
-		"ok":     authorized(r),
-		"urls":   allURLs,
-		"remote": remoteURL,
+		"locked": locked,
+		"ok":     ok,
+		"addrs":  currentAddrs(),
+		"remote": remoteURL(),
 		"port":   port,
 		"local":  isLocal(r),
 	}

@@ -28,9 +28,11 @@ let dragging = null;
   code = localStorage.getItem("pc-code") || "";
 })();
 
+let lockedOut = false;
 async function checkCode() {
   try {
     const info = await (await fetch("/api/info?code=" + encodeURIComponent(code))).json();
+    lockedOut = !!info.locked;
     return info.ok;
   } catch (e) {
     return false;
@@ -57,15 +59,18 @@ $("#login-form").addEventListener("submit", async (e) => {
     $("#code-err").textContent = "";
     start();
   } else {
-    $("#code-err").textContent = "That code doesn't match. It's shown in the black window on the laptop.";
+    $("#code-err").textContent = lockedOut
+      ? "Too many wrong codes from this phone. Wait 5 minutes, then try again."
+      : "That code doesn't match. It's shown in the black window on the laptop.";
   }
 });
 
 /* ---------- talking to the laptop ---------- */
 function buzz() { if (navigator.vibrate) try { navigator.vibrate(8); } catch (e) {} }
 
+const QUIET = new Set(["music.volume", "video.volume", "settings", "music.seek", "video.seek"]);
 async function api(action, extra) {
-  buzz();
+  if (!QUIET.has(action)) buzz();
   try {
     const r = await fetch("/api/cmd", {
       method: "POST",
@@ -92,6 +97,7 @@ function connect() {
     renderProgress();
   });
   es.addEventListener("library", loadLibrary);
+  es.addEventListener("notice", (e) => toast(JSON.parse(e.data).text, 7000));
   es.onerror = () => { $("#top").classList.add("offline"); $("#tally-text").textContent = "No connection"; };
 }
 
@@ -106,12 +112,12 @@ async function loadLibrary() {
 }
 
 let toastTimer;
-function toast(msg) {
+function toast(msg, ms) {
   const t = $("#toast");
   t.textContent = msg;
   t.classList.add("on");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove("on"), 2400);
+  toastTimer = setTimeout(() => t.classList.remove("on"), ms || 2400);
 }
 
 /* ---------- program monitor (live mirror of the screen) ---------- */
@@ -341,7 +347,6 @@ function buildLibraryViews() {
   buildPlaylistTabs();
   buildMusicList();
   buildPads();
-  buildZeroSelect();
 }
 
 function buildSlideGrid() {
@@ -443,24 +448,6 @@ function buildPads() {
   $("#sounds-empty").classList.toggle("hidden", LIB.sounds.length > 0);
 }
 
-function buildZeroSelect() {
-  const sel = $("#cd-zero");
-  const cur = S ? S.countdown.onZero : sel.value;
-  sel.innerHTML = "";
-  sel.appendChild(new Option("Nothing", ""));
-  const group = (label, files) => {
-    if (!files.length) return;
-    const g = document.createElement("optgroup");
-    g.label = label;
-    files.forEach((f) => g.appendChild(new Option(f.name, f.path)));
-    sel.appendChild(g);
-  };
-  group("Videos", LIB.videos);
-  group("Sound effects", LIB.sounds);
-  group("Songs", LIB.music);
-  sel.value = cur || "";
-}
-
 /* ---------- action sheet for pictures / videos ---------- */
 function openSheet(f, kind) {
   $("#sheet-title").textContent = f.name;
@@ -489,7 +476,7 @@ function closeSheet() { $("#sheet").classList.add("hidden"); }
 $("#sheet-cancel").addEventListener("click", closeSheet);
 $("#sheet .sheet-back").addEventListener("click", closeSheet);
 
-/* ---------- text + countdown ---------- */
+/* ---------- messages ---------- */
 let textStyle = "center";
 $$("#t-style button").forEach((b) => b.addEventListener("click", () => {
   textStyle = b.dataset.v;
@@ -517,27 +504,6 @@ $("#t-show").addEventListener("click", () => {
 });
 renderRecent();
 
-function cdExtra() {
-  return {
-    label: $("#cd-label").value.trim(),
-    endText: $("#cd-end").value.trim() || "Happy New Year!",
-    onZero: $("#cd-zero").value,
-  };
-}
-$("#cd-ny").addEventListener("click", () => api("countdown.start", Object.assign({ at: "00:00" }, cdExtra())));
-$("#cd-at-go").addEventListener("click", () => {
-  const v = $("#cd-at").value;
-  if (!v) return toast("Pick a time first");
-  api("countdown.start", Object.assign({ at: v }, cdExtra()));
-});
-$("#cd-min-go").addEventListener("click", () => {
-  const m = parseFloat($("#cd-min").value);
-  if (!(m > 0)) return toast("Type how many minutes");
-  api("countdown.start", Object.assign({ seconds: m * 60 }, cdExtra()));
-});
-$("#cd-test").addEventListener("click", () => api("countdown.start", Object.assign({ seconds: 10 }, cdExtra())));
-let cdFieldsFilled = false;
-
 /* ---------- render ---------- */
 function setPlayIcon(btn, playing) {
   const html = playing ? ICON_PAUSE : ICON_PLAY;
@@ -564,7 +530,6 @@ function render() {
   if (main && bg && !S.welcome) sub.push("Behind it: " + nameOf(bg.path));
   else if (!main && bg && !S.welcome) sub.push("Background");
   if (S.text.visible) sub.push("Message showing");
-  if (S.countdown.visible) sub.push("Countdown showing");
   $("#now-sub").textContent = sub.join(", ");
   $("#btn-black").classList.toggle("on", S.black);
   $("#btn-black").textContent = S.black ? "Bring back" : "Blackout";
@@ -574,9 +539,13 @@ function render() {
   if (offline) alerts.push(["bad", 'The show screen isn\'t open on the laptop. <a href="#" data-act="show.open">Open it</a>']);
   if (ST && ST.blocked) alerts.push(["bad", "The laptop's browser blocked sound. Click the show screen once on the laptop."]);
   if (S.status) alerts.push(["", esc(S.status)]);
-  if (LIB && LIB.notes) LIB.notes.forEach((n) => alerts.push(["", esc(n)]));
   const ah = alerts.map((a) => '<div class="alert ' + a[0] + '">' + a[1] + "</div>").join("");
   if ($("#alerts").dataset.h !== ah) { $("#alerts").innerHTML = ah; $("#alerts").dataset.h = ah; }
+
+  const notes = (LIB && LIB.notes) || [];
+  const nh = notes.map((n) => "<li>" + esc(n) + "</li>").join("");
+  if ($("#notes").dataset.h !== nh) { $("#notes").innerHTML = nh; $("#notes").dataset.h = nh; }
+  $("#notes-wrap").classList.toggle("hidden", !notes.length);
 
   // screen tab
   $("#pv-main-name").textContent = describe(main) || "Nothing";
@@ -589,7 +558,6 @@ function render() {
     setPressed("video-loop", !!main.loop);
   }
   setSlider("video-vol", S.videoVolume, pct);
-  setSwitch("t-clock", S.clock);
   setSwitch("t-welcome", S.welcome);
   setSwitch("set-duck", S.duck);
   setSlider("set-fade", S.fade, secs);
@@ -660,15 +628,6 @@ function render() {
     $$("#t-style button").forEach((x) => x.classList.toggle("on", x.dataset.v === textStyle));
   }
 
-  // countdown
-  const c = S.countdown;
-  setSwitch("cd-vis", c.visible);
-  if (!cdFieldsFilled) {
-    cdFieldsFilled = true;
-    $("#cd-label").value = c.label || "";
-    $("#cd-end").value = c.endText || "";
-  }
-  if (LIB && document.activeElement !== $("#cd-zero")) $("#cd-zero").value = c.onZero || "";
   renderProgress();
 }
 
@@ -691,21 +650,6 @@ function renderProgress() {
     $("#video-prog .bar").style.width = (v.dur ? (v.pos / v.dur) * 100 : 0) + "%";
   }
 }
-
-setInterval(() => {
-  if (!S) return;
-  const c = S.countdown;
-  let txt = "";
-  if (c.target) {
-    const left = Math.ceil((c.target - Date.now()) / 1000);
-    if (left > 0) {
-      const h = Math.floor(left / 3600), mm = Math.floor((left % 3600) / 60), ss = left % 60;
-      txt = (h ? h + ":" + String(mm).padStart(2, "0") : mm) + ":" + String(ss).padStart(2, "0") + " to go";
-    } else txt = "Reached zero";
-    if (!c.visible) txt += ", hidden";
-  }
-  $("#cd-live").textContent = txt;
-}, 250);
 
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && code && (!es || es.readyState === 2)) connect();

@@ -1,6 +1,9 @@
 package main
 
 import (
+	"context"
+	"crypto/sha1"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"os"
@@ -35,12 +38,12 @@ type Deck struct {
 type Library struct {
 	Music     []MediaFile `json:"music"`
 	Playlists []Playlist  `json:"playlists"`
-	Videos  []MediaFile `json:"videos"`
-	Images  []MediaFile `json:"images"`
-	Sounds  []MediaFile `json:"sounds"`
-	Decks   []Deck      `json:"decks"`
-	Notes   []string    `json:"notes"`
-	Version int64       `json:"version"`
+	Videos    []MediaFile `json:"videos"`
+	Images    []MediaFile `json:"images"`
+	Sounds    []MediaFile `json:"sounds"`
+	Decks     []Deck      `json:"decks"`
+	Notes     []string    `json:"notes"`
+	Version   int64       `json:"version"`
 }
 
 var (
@@ -190,6 +193,7 @@ func scanLibrary(convert bool) {
 	scanMu.Lock()
 	defer scanMu.Unlock()
 	toConvert := rescan()
+	restoreSession()
 	if !convert || len(toConvert) == 0 {
 		return
 	}
@@ -206,6 +210,7 @@ func scanLibrary(convert bool) {
 	}
 	setStatus("")
 	rescan()
+	restoreSession()
 }
 
 func rescan() []string {
@@ -250,6 +255,13 @@ func rescan() []string {
 		toConvert = append(toConvert, full)
 	}
 	sort.Slice(l.Decks, func(i, j int) bool { return natLess(l.Decks[i].Name, l.Decks[j].Name) })
+	seenDeck := map[string]int{}
+	for i := range l.Decks {
+		seenDeck[l.Decks[i].Name]++
+		if n := seenDeck[l.Decks[i].Name]; n > 1 {
+			l.Decks[i].Name = fmt.Sprintf("%s (%d)", l.Decks[i].Name, n)
+		}
+	}
 
 	k := map[string]bool{}
 	for _, group := range [][]MediaFile{l.Music, l.Videos, l.Images, l.Sounds} {
@@ -263,7 +275,7 @@ func rescan() []string {
 		}
 	}
 
-	l.Notes = append([]string(nil), lastConvertNotes...)
+	l.Notes = append(append([]string(nil), lastConvertNotes...), unsupportedNotes()...)
 	l.Version = time.Now().UnixMilli()
 
 	libMu.Lock()
@@ -312,10 +324,15 @@ func convertDeck(src, out string) error {
 		if err = os.WriteFile(script, []byte(pptScript), 0o644); err != nil {
 			return err
 		}
-		cmd := exec.Command("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Src", src, "-Out", out)
+		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Src", src, "-Out", out)
 		hideWindow(cmd)
 		var b []byte
 		b, err = cmd.CombinedOutput()
+		if ctx.Err() == context.DeadlineExceeded {
+			return fmt.Errorf("PowerPoint took too long. Open PowerPoint on the laptop once to check for a popup, then tap Rescan media")
+		}
 		if err != nil {
 			msg := strings.TrimSpace(string(b))
 			if strings.Contains(msg, "80040154") || strings.Contains(strings.ToLower(msg), "class not registered") {
@@ -425,4 +442,92 @@ func playlistsFrom(music []MediaFile) []Playlist {
 		out = append(out, Playlist{Name: n, Tracks: byFolder[n]})
 	}
 	return out
+}
+
+var unsupported = map[string]string{
+	".heic": "iPhone photos (.heic) can't be shown. On the iPhone set Camera > Formats > Most Compatible, or save them as JPG",
+	".heif": "HEIF photos can't be shown. Save them as JPG",
+	".tif":  "TIFF pictures can't be shown. Save them as JPG or PNG",
+	".tiff": "TIFF pictures can't be shown. Save them as JPG or PNG",
+	".avi":  "AVI videos won't play. Convert them to MP4",
+	".wmv":  "WMV videos won't play. Convert them to MP4",
+	".flv":  "FLV videos won't play. Convert them to MP4",
+	".mpg":  "MPG videos won't play. Convert them to MP4",
+	".mpeg": "MPEG videos won't play. Convert them to MP4",
+	".3gp":  "3GP videos won't play. Convert them to MP4",
+	".wma":  "WMA songs won't play. Convert them to MP3",
+	".aiff": "AIFF songs won't play. Convert them to MP3",
+	".aif":  "AIFF songs won't play. Convert them to MP3",
+	".key":  "Keynote files can't be read. Export them as PowerPoint or as images",
+	".docx": "Word files can't be shown. Save the pages as images or PDF",
+}
+
+func unsupportedNotes() []string {
+	counts := map[string]int{}
+	filepath.WalkDir(mediaDir, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if strings.HasPrefix(d.Name(), ".") && p != mediaDir {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !d.IsDir() {
+			if _, ok := unsupported[strings.ToLower(filepath.Ext(d.Name()))]; ok {
+				counts[strings.ToLower(filepath.Ext(d.Name()))]++
+			}
+		}
+		return nil
+	})
+	var out []string
+	for ext, n := range counts {
+		word := "files"
+		if n == 1 {
+			word = "file"
+		}
+		out = append(out, fmt.Sprintf("%d %s skipped. %s.", n, word, unsupported[ext]))
+	}
+	sort.Strings(out)
+	return out
+}
+
+func mediaSignature() string {
+	h := sha1.New()
+	filepath.WalkDir(mediaDir, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if strings.HasPrefix(d.Name(), ".") && p != mediaDir {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if info, err := d.Info(); err == nil && !d.IsDir() {
+			fmt.Fprintf(h, "%s|%d|%d\n", p, info.Size(), info.ModTime().UnixNano())
+		}
+		return nil
+	})
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func watchMedia() {
+	last := mediaSignature()
+	pending := ""
+	for range time.Tick(4 * time.Second) {
+		sig := mediaSignature()
+		switch {
+		case sig == last:
+			pending = ""
+		case sig == pending:
+			last = sig
+			pending = ""
+			fmt.Println("  Media folder changed. Updating the list.")
+			go scanLibrary(true)
+		default:
+			pending = sig
+		}
+	}
 }

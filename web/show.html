@@ -45,62 +45,35 @@
     animation: tick linear infinite; display: inline-block; }
   @keyframes tick { from { transform: translateX(0); } to { transform: translateX(-100%); } }
 
-  /* countdown */
-  #countdown { display: flex; flex-direction: column; align-items: center; justify-content: center;
-    background: var(--veil); opacity: 0; transition: opacity .6s, background .8s; pointer-events: none; }
-  #countdown.on { opacity: 1; }
-  #countdown.final { background: rgba(6, 9, 24, .86); }
-  #countdown.done { background: rgba(6, 9, 24, .72); }
-  #cd-label { font-size: 4.4vh; font-weight: 500; color: var(--frost-dim); margin-bottom: 3vh; text-align: center; padding: 0 6vw; }
-  #cd-time { font-family: "Unbounded", sans-serif; font-weight: 500; font-size: 26vh; line-height: 1; display: flex; }
-  #cd-time .d { display: inline-block; width: .82em; text-align: center; }
-  #cd-time .c { display: inline-block; width: .38em; text-align: center; color: var(--frost-dim); transform: translateY(-.06em); }
-  #countdown.final #cd-label { opacity: 0; }
-  #countdown.final #cd-time { font-size: 64vh; font-weight: 700; }
-  #countdown.final #cd-time .d { width: auto; }
-  #cd-time.pop { animation: pop .85s cubic-bezier(.2,.8,.2,1); }
-  @keyframes pop { 0% { transform: scale(1.18); opacity: 0; } 30% { opacity: 1; } 100% { transform: scale(1); } }
-  #cd-end { display: none; text-align: center; padding: 0 5vw; }
-  #cd-end-text { font-size: 7vh; font-weight: 600; line-height: 1.15; white-space: pre-wrap; text-wrap: balance; }
-  #cd-year { font-family: "Unbounded", sans-serif; font-weight: 700; font-size: 34vh; line-height: 1; color: var(--champagne);
-    letter-spacing: -.03em; margin-top: 2vh; display: flex; justify-content: center; }
-  #cd-year span { display: inline-block; opacity: 0; transform: translateY(.25em); animation: rise .9s cubic-bezier(.2,.8,.2,1) forwards; }
-  #cd-year:empty { display: none; }
-  #cd-end.big #cd-end-text { font-family: "Unbounded", sans-serif; font-size: 13vh; font-weight: 700; color: var(--champagne); letter-spacing: -.02em; }
-  @keyframes rise { to { opacity: 1; transform: none; } }
-  #countdown.done #cd-time, #countdown.done #cd-label { display: none; }
-  #countdown.done #cd-end { display: block; }
-  #countdown.done #cd-end-text { animation: rise .8s cubic-bezier(.2,.8,.2,1) both; }
-
-  #clock { position: absolute; top: 3.5vh; right: 3vw; font-size: 4.2vh; font-weight: 600; font-variant-numeric: tabular-nums;
-    background: rgba(12, 19, 48, .82); padding: .8vh 1.4vw; border-radius: 1.2vh; opacity: 0; transition: opacity .4s; }
-  #clock.on { opacity: 1; }
-
   #black { background: #000; opacity: 0; pointer-events: none; transition: opacity .8s; }
   #black.on { opacity: 1; }
 
   /* welcome */
   #welcome { background: var(--midnight); opacity: 0; pointer-events: none; transition: opacity .6s;
-    display: grid; grid-template-columns: auto auto; align-items: center; justify-content: center; gap: 7vw; }
+    display: flex; align-items: center; justify-content: center; gap: 6vw; padding: 0 5vw; }
   #welcome.on { opacity: 1; }
   #welcome h1 { font-family: "Unbounded", sans-serif; font-weight: 600; font-size: 7.4vh; letter-spacing: -.02em; line-height: 1.1; margin-bottom: 5vh; }
   #welcome ol { list-style: none; display: grid; gap: 3.4vh; counter-reset: step; }
-  #welcome li { counter-increment: step; display: grid; grid-template-columns: 5vh 1fr; gap: 1.6vw; align-items: baseline; font-size: 3.6vh; line-height: 1.35; max-width: 42vw; }
-  #welcome li::before { content: counter(step); font-family: "Unbounded", sans-serif; font-weight: 600; color: var(--champagne); font-size: 3.6vh; }
-  #welcome .url { font-size: 3vh; color: var(--frost-dim); margin-top: .6vh; overflow-wrap: anywhere; }
+  #welcome li { counter-increment: step; display: grid; grid-template-columns: 5vh 1fr; gap: 1.6vw; align-items: baseline; font-size: 3.4vh; line-height: 1.35; max-width: 36vw; }
+  #welcome li::before { content: counter(step); font-family: "Unbounded", sans-serif; font-weight: 600; color: var(--champagne); font-size: 3.4vh; }
   #welcome .code { font-family: "Unbounded", sans-serif; font-weight: 600; letter-spacing: .12em; }
-  #welcome .qr { background: var(--frost); padding: 2.4vh; border-radius: 2vh; }
-  #welcome .qr img { width: 46vh; height: 46vh; image-rendering: pixelated; display: block; }
+  .qrs { display: flex; gap: 3vw; align-items: flex-start; }
+  .qr-card { margin: 0; display: grid; gap: 2vh; justify-items: center; text-align: center; }
+  .qr-card .qr { background: var(--frost); padding: 2.2vh; border-radius: 2vh; }
+  .qr-card img { width: var(--q, 46vh); height: var(--q, 46vh); image-rendering: pixelated; display: block; }
+  .qr-card b { display: block; font-size: 3.2vh; font-weight: 600; }
+  .qr-card span { display: block; font-size: 2.4vh; color: var(--frost-dim); margin-top: .4vh; }
+  .no-net { font-size: 3.4vh; max-width: 34vw; line-height: 1.4; color: var(--frost-dim); }
 
   #notice { position: absolute; left: 50%; bottom: 4vh; transform: translateX(-50%); background: var(--frost); color: var(--midnight);
     font-size: 2.6vh; font-weight: 600; padding: 1.4vh 2.4vw; border-radius: 99px; display: none; cursor: pointer; z-index: 50; }
   #notice.on { display: block; }
+  #muted { position: absolute; left: 50%; top: 4vh; transform: translateX(-50%); background: rgba(12, 19, 48, .92); color: var(--frost);
+    font-size: 2.2vh; font-weight: 500; padding: 1.2vh 2vw; border-radius: 1.2vh; display: none; z-index: 50; }
+  #muted.on { display: block; }
   #offline { position: absolute; left: 1.2vw; bottom: 1.4vh; width: 1.2vh; height: 1.2vh; border-radius: 50%;
     background: var(--onair); display: none; z-index: 50; }
   #offline.on { display: block; }
-  @media (prefers-reduced-motion: reduce) {
-    #cd-time.pop, #cd-year span, #countdown.done #cd-end-text { animation: none; opacity: 1; transform: none; }
-  }
 </style>
 </head>
 <body>
@@ -111,25 +84,20 @@
   <div class="lower"></div>
   <div class="ticker"><span></span></div>
 </div>
-<div id="countdown" class="layer">
-  <div id="cd-label"></div>
-  <div id="cd-time"></div>
-  <div id="cd-end"><p id="cd-end-text"></p><div id="cd-year"></div></div>
-</div>
-<div id="clock"></div>
 <div id="black" class="layer"></div>
 <div id="welcome" class="layer">
-  <div class="qr"><img id="qr" alt=""></div>
-  <div>
+  <div class="w-text">
     <h1>Tally</h1>
     <ol>
-      <li><span>Connect your phone to the same Wi&#8209;Fi as this laptop.</span></li>
-      <li><span>Scan the code, or open<div class="url" id="w-url"></div></span></li>
+      <li><span>Connect your phone to the same network as this laptop.</span></li>
+      <li><span id="w-step2">Scan the code.</span></li>
       <li><span>If it asks, enter code <span class="code" id="w-code"></span></span></li>
     </ol>
   </div>
+  <div class="qrs" id="qrs"></div>
 </div>
 <div id="notice">Click anywhere to allow sound</div>
+<div id="muted">This window is muted. Sound plays from the show screen that opened first.</div>
 <div id="offline" title="Lost connection to Tally"></div>
 <script src="/show.js"></script>
 </body>

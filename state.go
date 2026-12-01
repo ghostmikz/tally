@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"math/rand"
 	"net/http"
-	"strconv"
+	"path"
 	"strings"
 	"sync"
 	"time"
@@ -23,14 +23,14 @@ type Item struct {
 }
 
 type Music struct {
-	Track   string `json:"track"`
-	Seq     int64  `json:"seq"`
-	Playing bool   `json:"playing"`
-	Volume  int    `json:"volume"`
+	Track    string `json:"track"`
+	Seq      int64  `json:"seq"`
+	Playing  bool   `json:"playing"`
+	Volume   int    `json:"volume"`
 	Shuffle  bool   `json:"shuffle"`
 	Playlist string `json:"playlist"`
-	Repeat  bool   `json:"repeat"`
-	Next    string `json:"next"`
+	Repeat   bool   `json:"repeat"`
+	Next     string `json:"next"`
 }
 
 type Text struct {
@@ -40,43 +40,34 @@ type Text struct {
 	Seq     int64  `json:"seq"`
 }
 
-type Countdown struct {
-	Visible bool   `json:"visible"`
-	Target  int64  `json:"target"`
-	Label   string `json:"label"`
-	EndText string `json:"endText"`
-	OnZero  string `json:"onZero"`
-	Seq     int64  `json:"seq"`
-}
-
 type State struct {
-	Main         *Item     `json:"main"`
-	Bg           *Item     `json:"bg"`
-	Music        Music     `json:"music"`
-	VideoPlaying bool      `json:"videoPlaying"`
-	VideoVolume  int       `json:"videoVolume"`
-	Duck         bool      `json:"duck"`
-	DuckLevel    int       `json:"duckLevel"`
-	Fade         float64   `json:"fade"`
-	Crossfade    float64   `json:"crossfade"`
-	AfterVideo   string    `json:"afterVideo"`
-	Black        bool      `json:"black"`
-	Clock        bool      `json:"clock"`
-	Welcome      bool      `json:"welcome"`
-	Text         Text      `json:"text"`
-	Countdown    Countdown `json:"countdown"`
-	Status       string    `json:"status"`
-	LastDeck     string    `json:"lastDeck"`
-	LastIndex    int       `json:"lastIndex"`
-	Remotes      int       `json:"remotes"`
-	Shows        int       `json:"shows"`
-	Version      int64     `json:"version"`
+	Main         *Item   `json:"main"`
+	Bg           *Item   `json:"bg"`
+	Music        Music   `json:"music"`
+	VideoPlaying bool    `json:"videoPlaying"`
+	VideoVolume  int     `json:"videoVolume"`
+	Duck         bool    `json:"duck"`
+	DuckLevel    int     `json:"duckLevel"`
+	Fade         float64 `json:"fade"`
+	Crossfade    float64 `json:"crossfade"`
+	AfterVideo   string  `json:"afterVideo"`
+	Black        bool    `json:"black"`
+	Welcome      bool    `json:"welcome"`
+	Text         Text    `json:"text"`
+	Status       string  `json:"status"`
+	LastDeck     string  `json:"lastDeck"`
+	LastIndex    int     `json:"lastIndex"`
+	Remotes      int     `json:"remotes"`
+	Shows        int     `json:"shows"`
+	Primary      int64   `json:"primary"`
+	Version      int64   `json:"version"`
 }
 
 type client struct {
 	ch   chan []byte
 	show bool
 	role string
+	id   int64
 }
 
 var (
@@ -86,12 +77,36 @@ var (
 	order      []string
 	clients    = map[*client]bool{}
 	lastStatus json.RawMessage
-	zeroTimer  *time.Timer
 )
 
 func nextSeq() int64 { seq++; return seq }
 
+func resumeInfo() map[string]any {
+	var s struct {
+		Music struct {
+			Seq int64   `json:"seq"`
+			Pos float64 `json:"pos"`
+		} `json:"music"`
+		Video *struct {
+			Seq int64   `json:"seq"`
+			Pos float64 `json:"pos"`
+		} `json:"video"`
+		At int64 `json:"at"`
+	}
+	out := map[string]any{}
+	if lastStatus == nil || json.Unmarshal(lastStatus, &s) != nil {
+		return out
+	}
+	out["musicSeq"], out["musicPos"] = s.Music.Seq, s.Music.Pos
+	if s.Video != nil {
+		out["videoSeq"], out["videoPos"] = s.Video.Seq, s.Video.Pos
+	}
+	out["at"] = s.At
+	return out
+}
+
 func initState() {
+	seq = time.Now().UnixMilli()
 	st = State{
 		Music:       Music{Volume: 70, Repeat: true},
 		VideoVolume: 100,
@@ -102,7 +117,6 @@ func initState() {
 		AfterVideo:  "clear",
 		Welcome:     true,
 		Text:        Text{Style: "center"},
-		Countdown:   Countdown{Label: "", EndText: "Happy New Year!"},
 	}
 }
 
@@ -120,17 +134,29 @@ func broadcastLocked(event string, data any) {
 func pushStateLocked() {
 	st.Version++
 	st.Remotes, st.Shows = 0, 0
+	var primary int64
 	for c := range clients {
 		switch c.role {
 		case "show":
 			st.Shows++
+			if primary == 0 || c.id < primary {
+				primary = c.id
+			}
 		case "mirror":
 		default:
 			st.Remotes++
 		}
 	}
+	if primary != st.Primary {
+		st.Primary = primary
+		if primary != 0 {
+			fx("primary", map[string]any{"id": primary, "resume": resumeInfo()})
+		}
+	}
+
 	st.Music.Next = peekNext()
 	broadcastLocked("state", st)
+	saveSoonLocked()
 }
 
 func handleEvents(w http.ResponseWriter, r *http.Request) {
@@ -147,9 +173,16 @@ func handleEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
 	role := r.URL.Query().Get("role")
+	if role == "show" && !isLocal(r) {
+		role = "mirror"
+	}
 	c := &client{ch: make(chan []byte, 64), show: role == "show" || role == "mirror", role: role}
 
 	mu.Lock()
+	c.id = nextSeq()
+	if b, err := json.Marshal(map[string]any{"id": c.id, "resume": resumeInfo()}); err == nil {
+		c.ch <- []byte(fmt.Sprintf("event: hello\ndata: %s\n\n", b))
+	}
 	clients[c] = true
 	pushStateLocked()
 	if lastStatus != nil {
@@ -190,6 +223,8 @@ func handleReport(w http.ResponseWriter, r *http.Request) {
 	var rep struct {
 		Event  string          `json:"event"`
 		Track  string          `json:"track"`
+		Path   string          `json:"path"`
+		Where  string          `json:"where"`
 		Seq    int64           `json:"seq"`
 		Status json.RawMessage `json:"status"`
 	}
@@ -203,6 +238,40 @@ func handleReport(w http.ResponseWriter, r *http.Request) {
 				st.Music.Playing = false
 			}
 			pushStateLocked()
+		}
+	case "mediaError":
+		name := strings.TrimSuffix(path.Base(rep.Path), path.Ext(rep.Path))
+		var text string
+		switch rep.Where {
+		case "main":
+			if st.Main != nil && st.Main.Seq == rep.Seq {
+				st.Main = nil
+				st.VideoPlaying = false
+				pushStateLocked()
+			}
+		case "bg":
+			if st.Bg != nil && st.Bg.Seq == rep.Seq {
+				st.Bg = nil
+				pushStateLocked()
+			}
+		}
+		switch kindOf(rep.Path) {
+		case "video":
+			text = "\"" + name + "\" can't play on this laptop. Convert it to MP4 (H.264), then try again."
+		case "audio":
+			text = "Skipped \"" + name + "\". It can't play on this laptop. Convert it to MP3."
+		default:
+			text = "\"" + name + "\" can't be shown. Save it again as JPG or PNG."
+		}
+		b, _ := json.Marshal(map[string]string{"text": text})
+		msg := []byte(fmt.Sprintf("event: notice\ndata: %s\n\n", b))
+		for c := range clients {
+			if !c.show {
+				select {
+				case c.ch <- msg:
+				default:
+				}
+			}
 		}
 	case "videoEnded":
 		if st.Main != nil && st.Main.Kind == "video" && st.Main.Seq == rep.Seq && !st.Main.Loop {
@@ -240,11 +309,6 @@ type Cmd struct {
 	Muted   bool     `json:"muted"`
 	Message string   `json:"message"`
 	Style   string   `json:"style"`
-	At      string   `json:"at"`
-	Seconds float64  `json:"seconds"`
-	Label   string   `json:"label"`
-	EndText *string  `json:"endText"`
-	OnZero  *string  `json:"onZero"`
 	Key     string   `json:"key"`
 	Str     string   `json:"str"`
 }
@@ -305,6 +369,9 @@ func clamp(v, lo, hi int) int {
 func apply(c Cmd, fromRemote bool) string {
 	if fromRemote && st.Welcome && c.Action != "welcome" && !strings.HasPrefix(c.Action, "show.") && c.Action != "library.rescan" {
 		st.Welcome = false
+	}
+	if strings.HasPrefix(c.Action, "music.") && strings.HasPrefix(st.Status, "Tally restarted") {
+		st.Status = ""
 	}
 	switch c.Action {
 	case "main.show":
@@ -449,49 +516,9 @@ func apply(c Cmd, fromRemote bool) string {
 		}
 		st.Text.Visible = st.Text.Message != ""
 		st.Text.Seq = nextSeq()
-		if st.Text.Visible && st.Countdown.Visible && st.Countdown.Target <= time.Now().UnixMilli() {
-			st.Countdown.Visible = false
-		}
 	case "text.hide":
 		st.Text.Visible = false
 
-	case "countdown.start":
-		var target time.Time
-		now := time.Now()
-		if c.At != "" {
-			t, err := parseClock(c.At, now)
-			if err != nil {
-				return err.Error()
-			}
-			target = t
-		} else if c.Seconds > 0 {
-			target = now.Add(time.Duration(c.Seconds * float64(time.Second)))
-		} else {
-			return "pick a time or a length"
-		}
-		st.Countdown.Target = target.UnixMilli()
-		st.Countdown.Label = c.Label
-		if c.EndText != nil {
-			st.Countdown.EndText = *c.EndText
-		}
-		if c.OnZero != nil {
-			st.Countdown.OnZero = *c.OnZero
-		}
-		st.Countdown.Visible = true
-		st.Countdown.Seq = nextSeq()
-		st.Text.Visible = false
-		armZero()
-	case "countdown.show":
-		st.Countdown.Visible = boolArg(c, st.Countdown.Visible)
-	case "countdown.cancel":
-		st.Countdown.Visible = false
-		st.Countdown.Target = 0
-		if zeroTimer != nil {
-			zeroTimer.Stop()
-		}
-
-	case "clock":
-		st.Clock = boolArg(c, st.Clock)
 	case "black":
 		st.Black = boolArg(c, st.Black)
 	case "welcome":
@@ -528,64 +555,6 @@ func apply(c Cmd, fromRemote bool) string {
 		return "unknown action " + c.Action
 	}
 	return ""
-}
-
-func parseClock(s string, now time.Time) (time.Time, error) {
-	parts := strings.Split(strings.TrimSpace(s), ":")
-	if len(parts) < 2 {
-		return now, fmt.Errorf("time must look like 23:59")
-	}
-	h, e1 := strconv.Atoi(parts[0])
-	m, e2 := strconv.Atoi(parts[1])
-	sec := 0
-	if len(parts) > 2 {
-		sec, _ = strconv.Atoi(parts[2])
-	}
-	if e1 != nil || e2 != nil || h < 0 || h > 23 || m < 0 || m > 59 {
-		return now, fmt.Errorf("time must look like 23:59")
-	}
-	t := time.Date(now.Year(), now.Month(), now.Day(), h, m, sec, 0, now.Location())
-	if !t.After(now) {
-		t = t.Add(24 * time.Hour)
-	}
-	return t, nil
-}
-
-func armZero() {
-	if zeroTimer != nil {
-		zeroTimer.Stop()
-	}
-	target := st.Countdown.Target
-	cs := st.Countdown.Seq
-	d := time.Until(time.UnixMilli(target))
-	zeroTimer = time.AfterFunc(d, func() {
-		mu.Lock()
-		defer mu.Unlock()
-		if st.Countdown.Seq != cs || st.Countdown.Target != target {
-			return
-		}
-		z := st.Countdown.OnZero
-		if z == "" || !libHas(z) {
-			return
-		}
-		switch kindOf(z) {
-		case "video":
-			st.Main = &Item{Kind: "video", Path: z, Seq: nextSeq()}
-			st.VideoPlaying = true
-			st.Black = false
-		case "audio":
-			if strings.HasPrefix(z, "music/") {
-				st.Music.Track = z
-				st.Music.Seq = nextSeq()
-				st.Music.Playing = true
-			} else {
-				fx("sound", map[string]any{"path": z})
-			}
-		case "image":
-			st.Main = &Item{Kind: "image", Path: z, Seq: nextSeq()}
-		}
-		pushStateLocked()
-	})
 }
 
 func openSlide(deck string, idx int) string {

@@ -2,6 +2,9 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"crypto/sha1"
+	"encoding/hex"
 	"fmt"
 	"image"
 	"image/color"
@@ -12,13 +15,15 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	_ "image/gif"
 
-	"golang.org/x/image/draw"
 	_ "golang.org/x/image/bmp"
+	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 	"rsc.io/qr"
 )
@@ -31,7 +36,7 @@ type thumbEntry struct {
 var (
 	thumbMu    sync.Mutex
 	thumbCache = map[string]thumbEntry{}
-	thumbSem   = make(chan struct{}, runtime.NumCPU())
+	thumbSem   = make(chan struct{}, 2)
 )
 
 func handleThumb(w http.ResponseWriter, r *http.Request) {
@@ -51,9 +56,7 @@ func handleThumb(w http.ResponseWriter, r *http.Request) {
 	e, ok := thumbCache[p]
 	thumbMu.Unlock()
 	if !ok || e.mod != mod {
-		thumbSem <- struct{}{}
-		data, err := makeThumb(full)
-		<-thumbSem
+		data, err := diskThumb(p, info.Size(), mod, full)
 		if err != nil {
 			http.Redirect(w, r, "/media/"+p, http.StatusFound)
 			return
@@ -72,26 +75,31 @@ func handleThumb(w http.ResponseWriter, r *http.Request) {
 }
 
 func makeThumb(full string) ([]byte, error) {
-	f, err := os.Open(full)
+	raw, err := os.ReadFile(full)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
-	src, _, err := image.Decode(f)
+	src, format, err := image.Decode(bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
+	}
+	o := 1
+	if format == "jpeg" {
+		o = jpegOrientation(raw)
 	}
 	b := src.Bounds()
-	const W = 400
-	h := W * b.Dy() / max(1, b.Dx())
+	w := 400
+	h := w * b.Dy() / max(1, b.Dx())
 	if h > 600 {
 		h = 600
+		w = h * b.Dx() / max(1, b.Dy())
 	}
-	dst := image.NewRGBA(image.Rect(0, 0, W, max(1, h)))
+	dst := image.NewRGBA(image.Rect(0, 0, max(1, w), max(1, h)))
 	draw.Draw(dst, dst.Bounds(), image.NewUniform(color.Black), image.Point{}, draw.Src)
 	draw.ApproxBiLinear.Scale(dst, dst.Bounds(), src, b, draw.Over, nil)
+	out := orient(dst, o)
 	var buf bytes.Buffer
-	if err := jpeg.Encode(&buf, dst, &jpeg.Options{Quality: 78}); err != nil {
+	if err := jpeg.Encode(&buf, out, &jpeg.Options{Quality: 78}); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
@@ -102,7 +110,12 @@ func handleQRPNG(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no", 401)
 		return
 	}
-	code, err := qr.Encode(remoteLink(), qr.M)
+	link := remoteLink()
+	list := currentAddrs()
+	if i, err := strconv.Atoi(r.URL.Query().Get("i")); err == nil && i >= 0 && i < len(list) {
+		link = linkFor(list[i])
+	}
+	code, err := qr.Encode(link, qr.M)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
 		return
@@ -154,6 +167,13 @@ func printQR(text string) {
 func openShowWindow() {
 	url := fmt.Sprintf("http://localhost:%d/show", port)
 	profile := filepath.Join(baseDir, ".show-browser")
+	sx, sy := settings.ShowWindowX, settings.ShowWindowY
+	if sx == 0 && sy == 0 {
+		if x, y, ok := secondScreen(); ok {
+			sx, sy = x, y
+			fmt.Println("  Found a second screen. The show screen opens there.")
+		}
+	}
 	chromeArgs := func() []string {
 		args := []string{
 			"--user-data-dir=" + profile,
@@ -163,7 +183,7 @@ func openShowWindow() {
 			"--disable-features=Translate,msEdgeTranslate",
 			"--disable-session-crashed-bubble",
 			"--hide-crash-restore-bubble",
-			fmt.Sprintf("--window-position=%d,%d", settings.ShowWindowX, settings.ShowWindowY),
+			fmt.Sprintf("--window-position=%d,%d", sx, sy),
 			"--kiosk",
 		}
 		return args
@@ -250,4 +270,137 @@ user_pref("trailhead.firstrun.didSeeAboutWelcome", true);
 		fmt.Println("  Opened the show screen in Firefox (press Alt+F4 on the laptop to close it)")
 	}
 	return err
+}
+
+func jpegOrientation(b []byte) int {
+	if len(b) < 4 || b[0] != 0xFF || b[1] != 0xD8 {
+		return 1
+	}
+	i := 2
+	for i+4 <= len(b) {
+		if b[i] != 0xFF {
+			return 1
+		}
+		marker := b[i+1]
+		size := int(b[i+2])<<8 | int(b[i+3])
+		if marker == 0xDA || size < 2 || i+2+size > len(b) {
+			return 1
+		}
+		seg := b[i+4 : i+2+size]
+		if marker == 0xE1 && len(seg) > 14 && string(seg[:6]) == "Exif\x00\x00" {
+			t := seg[6:]
+			var u16 func([]byte) int
+			var u32 func([]byte) int
+			switch string(t[:2]) {
+			case "II":
+				u16 = func(x []byte) int { return int(x[0]) | int(x[1])<<8 }
+				u32 = func(x []byte) int { return int(x[0]) | int(x[1])<<8 | int(x[2])<<16 | int(x[3])<<24 }
+			case "MM":
+				u16 = func(x []byte) int { return int(x[1]) | int(x[0])<<8 }
+				u32 = func(x []byte) int { return int(x[3]) | int(x[2])<<8 | int(x[1])<<16 | int(x[0])<<24 }
+			default:
+				return 1
+			}
+			off := u32(t[4:8])
+			if off+2 > len(t) {
+				return 1
+			}
+			n := u16(t[off : off+2])
+			for k := 0; k < n; k++ {
+				e := off + 2 + k*12
+				if e+12 > len(t) {
+					return 1
+				}
+				if u16(t[e:e+2]) == 0x0112 {
+					if v := u16(t[e+8 : e+10]); v >= 1 && v <= 8 {
+						return v
+					}
+					return 1
+				}
+			}
+			return 1
+		}
+		i += 2 + size
+	}
+	return 1
+}
+
+func orient(src image.Image, o int) image.Image {
+	if o <= 1 || o > 8 {
+		return src
+	}
+	b := src.Bounds()
+	w, h := b.Dx(), b.Dy()
+	swap := o >= 5
+	dw, dh := w, h
+	if swap {
+		dw, dh = h, w
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, dw, dh))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			var dx, dy int
+			switch o {
+			case 2:
+				dx, dy = w-1-x, y
+			case 3:
+				dx, dy = w-1-x, h-1-y
+			case 4:
+				dx, dy = x, h-1-y
+			case 5:
+				dx, dy = y, x
+			case 6:
+				dx, dy = h-1-y, x
+			case 7:
+				dx, dy = h-1-y, w-1-x
+			case 8:
+				dx, dy = y, w-1-x
+			}
+			dst.Set(dx, dy, src.At(b.Min.X+x, b.Min.Y+y))
+		}
+	}
+	return dst
+}
+
+func diskThumb(p string, size, mod int64, full string) ([]byte, error) {
+	sum := sha1.Sum([]byte(fmt.Sprintf("%s|%d|%d", p, size, mod)))
+	dir := filepath.Join(baseDir, ".cache", "thumbs")
+	file := filepath.Join(dir, hex.EncodeToString(sum[:])+".jpg")
+	if b, err := os.ReadFile(file); err == nil && len(b) > 0 {
+		return b, nil
+	}
+	thumbSem <- struct{}{}
+	data, err := makeThumb(full)
+	<-thumbSem
+	if err != nil {
+		return nil, err
+	}
+	if os.MkdirAll(dir, 0o755) == nil {
+		os.WriteFile(file, data, 0o644)
+	}
+	return data, nil
+}
+
+const screensScript = `Add-Type -AssemblyName System.Windows.Forms
+[System.Windows.Forms.Screen]::AllScreens | ForEach-Object { "{0} {1} {2}" -f [int]$_.Primary, $_.Bounds.X, $_.Bounds.Y }`
+
+func secondScreen() (int, int, bool) {
+	if runtime.GOOS != "windows" {
+		return 0, 0, false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "powershell", "-NoProfile", "-Command", screensScript)
+	hideWindow(cmd)
+	out, err := cmd.Output()
+	if err != nil {
+		return 0, 0, false
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		var primary, x, y int
+		if n, _ := fmt.Sscanf(strings.TrimSpace(line), "%d %d %d", &primary, &x, &y); n == 3 && primary == 0 {
+			return x + 80, y + 80, true
+		}
+	}
+	return 0, 0, false
 }

@@ -6,3 +6,5 @@ settings.json
 .show-browser/
 .show-firefox/
 design/
+session.json
+.cache/
