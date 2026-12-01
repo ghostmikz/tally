@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0c1330">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Tally</title>
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="/remote.css">
+</head>
+<body>
+
+<div id="login" class="hidden">
+  <form class="login-box" id="login-form">
+    <h1>Tally</h1>
+    <p>Enter the 4-digit code from the laptop window.</p>
+    <input id="code-input" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="0000" aria-label="Code">
+    <button class="btn take wide" type="submit">Connect</button>
+    <p id="code-err" class="err" role="alert"></p>
+  </form>
+</div>
+
+<aside id="side">
+<header id="top">
+  <div class="top-grid">
+    <button id="monitor" class="monitor" type="button" aria-label="Bigger preview">
+      <div class="monitor-glass"><iframe id="mirror" tabindex="-1" title="What the screen shows" aria-hidden="true"></iframe></div>
+      <span class="tally" id="tally"><i></i><span id="tally-text">Live</span></span>
+    </button>
+    <div class="now">
+      <div id="now-main" class="now-main">Nothing on screen</div>
+      <div id="now-sub" class="now-sub"></div>
+      <button id="btn-black" class="blackout" type="button" data-act="black">Blackout</button>
+    </div>
+  </div>
+  <div id="alerts"></div>
+</header>
+<div id="mini" class="mini">
+  <div class="mini-line"><div class="bar" id="mini-bar"></div></div>
+  <div class="mini-title" id="mini-title">No music</div>
+  <button class="btn icon" id="mini-play" data-act="music.toggle" aria-label="Play or pause music"></button>
+  <button class="btn icon" data-act="music.next" aria-label="Next song"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+</div>
+</aside>
+
+<main id="views">
+
+  <!-- SCREEN -->
+  <section class="view" data-view="screen">
+   <div class="cols"><div class="col">
+    <h2>On screen</h2>
+    <div class="rows">
+      <div class="row">
+        <div class="row-text"><span class="row-k">Main</span><span class="row-v" id="pv-main-name">Nothing</span></div>
+        <button class="btn sm" data-act="main.clear">Clear</button>
+      </div>
+      <div class="row">
+        <div class="row-text"><span class="row-k">Background</span><span class="row-v" id="pv-bg-name">None</span></div>
+        <button class="btn sm" data-act="bg.clear">Clear</button>
+      </div>
+    </div>
+
+    <div id="video-card" class="hidden">
+      <h2>Video <span class="h2-sub" id="video-name"></span></h2>
+      <div class="scrub" id="video-prog"><div class="bar"></div></div>
+      <div class="times"><span id="video-pos">0:00</span><span id="video-dur">0:00</span></div>
+      <div class="transport">
+        <button class="btn icon" data-act="video.restart" aria-label="Restart video"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+        <button class="btn icon play" id="video-play" data-act="video.toggle" aria-label="Play or pause video"></button>
+        <button class="btn icon text-toggle" id="video-loop" data-act="video.loop" aria-pressed="false">Loop</button>
+      </div>
+      <label class="slider"><span>Video volume</span><b id="video-vol-n"></b><input type="range" min="0" max="100" id="video-vol"></label>
+    </div>
+
+    <h2>Extras</h2>
+    <div class="rows">
+      <div class="row">
+        <span class="row-label">Clock in the corner</span>
+        <button class="switch" id="t-clock" data-act="clock" role="switch" aria-checked="false" aria-label="Clock in the corner"></button>
+      </div>
+      <div class="row">
+        <span class="row-label">QR welcome screen</span>
+        <button class="switch" id="t-welcome" data-act="welcome" role="switch" aria-checked="false" aria-label="QR welcome screen"></button>
+      </div>
+    </div>
+    <div class="pair">
+      <button class="btn" data-act="sound.stop">Stop sounds</button>
+      <button class="btn danger" id="stop-all">Stop everything</button>
+    </div>
+
+   </div><div class="col">
+    <h2>Transitions</h2>
+    <div class="rows">
+      <label class="row slider"><span>Picture fade</span><b id="set-fade-n"></b><input type="range" min="0" max="3" step="0.1" id="set-fade"></label>
+      <label class="row slider"><span>Song crossfade</span><b id="set-xf-n"></b><input type="range" min="0" max="12" step="0.5" id="set-xf"></label>
+      <div class="row">
+        <span class="row-label">Quieter music during videos</span>
+        <button class="switch" id="set-duck" role="switch" aria-checked="true" aria-label="Quieter music during videos"></button>
+      </div>
+      <label class="row slider"><span>Music level during videos</span><b id="set-ducklvl-n"></b><input type="range" min="0" max="60" id="set-ducklvl"></label>
+      <div class="row">
+        <span class="row-label">After a video ends</span>
+        <div class="seg" id="set-after">
+          <button data-v="clear">Go back</button>
+          <button data-v="hold">Stay</button>
+        </div>
+      </div>
+    </div>
+
+    <h2>Laptop</h2>
+    <div class="pair">
+      <button class="btn" data-act="show.open">Open show screen</button>
+      <button class="btn" data-act="show.reload">Reload show screen</button>
+      <button class="btn" data-act="library.rescan">Rescan media</button>
+      <button class="btn" id="btn-help">Help</button>
+    </div>
+    <p class="foot" id="devices"></p>
+   </div></div>
+  </section>
+
+  <!-- SLIDES -->
+  <section class="view" data-view="slides">
+    <nav class="under-tabs" id="deck-chips" aria-label="Slideshows"></nav>
+    <div id="slides-empty" class="empty hidden">
+      <p class="empty-title">No slides yet</p>
+      <p>Put .pptx files, or folders of slide images, in <b>media/slides</b> on the laptop. Then tap Rescan media on the Screen tab.</p>
+    </div>
+    <div id="slides-main">
+      <div class="stage">
+        <figure class="stage-cur" id="stage-cur">
+          <img id="slide-cur" alt="" draggable="false">
+          <span class="live-tag">Live</span>
+          <span class="num" id="slide-count"></span>
+        </figure>
+        <figure class="stage-nxt">
+          <img id="slide-nxt" alt="">
+          <figcaption id="nxt-cap">Next</figcaption>
+        </figure>
+      </div>
+      <div class="slide-nav">
+        <button class="btn huge" data-act="slide.prev">Back</button>
+        <button class="btn huge take" data-act="slide.next">Next slide</button>
+      </div>
+      <div class="thumbs three" id="slide-grid"></div>
+    </div>
+  </section>
+
+  <!-- MEDIA -->
+  <section class="view" data-view="media">
+    <nav class="under-tabs" id="media-seg">
+      <button data-v="images" class="on">Pictures</button>
+      <button data-v="videos">Videos</button>
+    </nav>
+    <div class="thumbs two" id="media-grid"></div>
+    <div id="media-empty" class="empty hidden"></div>
+  </section>
+
+  <!-- MUSIC -->
+  <section class="view" data-view="music">
+   <div class="cols music-cols"><div class="col col-player">
+    <div class="player">
+      <div class="track-title" id="m-title">Nothing playing</div>
+      <div class="track-next" id="m-next"></div>
+      <div class="scrub" id="m-prog"><div class="bar"></div></div>
+      <div class="times"><span id="m-pos">0:00</span><span id="m-dur">0:00</span></div>
+      <div class="transport">
+        <button class="btn icon text-toggle" id="m-shuffle" data-act="music.shuffle" aria-pressed="false">Shuffle</button>
+        <button class="btn icon" data-act="music.prev" aria-label="Previous song"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+        <button class="btn icon play" id="m-play" data-act="music.toggle" aria-label="Play or pause music"></button>
+        <button class="btn icon" data-act="music.next" aria-label="Next song"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+        <button class="btn icon text-toggle" id="m-repeat" data-act="music.repeat" aria-pressed="false">Repeat</button>
+      </div>
+      <label class="slider"><span>Volume</span><b id="m-vol-n"></b><input type="range" min="0" max="100" id="m-vol"></label>
+    </div>
+   </div><div class="col">
+    <nav class="under-tabs pl-tabs" id="pl-tabs" aria-label="Playlists"></nav>
+    <button class="btn take wide first" id="pl-play">Play this playlist</button>
+    <input class="search" id="m-search" placeholder="Find a song" autocomplete="off" type="search">
+    <div class="tracks" id="m-list"></div>
+    <div id="music-empty" class="empty hidden">
+      <p class="empty-title">No songs yet</p>
+      <p>Put mp3, m4a, wav or flac files in <b>media/music</b> on the laptop. Make a folder for each playlist, like <b>Dinner</b> or <b>Dancing</b>. Then tap Rescan media on the Screen tab.</p>
+    </div>
+   </div></div>
+  </section>
+
+  <!-- SOUNDS -->
+  <section class="view" data-view="sounds">
+    <div class="pads" id="pads"></div>
+    <div id="sounds-empty" class="empty hidden">
+      <p class="empty-title">No sound effects yet</p>
+      <p>Put short sounds like applause or a drum roll in <b>media/sounds</b> on the laptop.</p>
+    </div>
+    <button class="btn wide" data-act="sound.stop">Stop all sounds</button>
+  </section>
+
+  <!-- TEXT + COUNTDOWN -->
+  <section class="view" data-view="text">
+   <div class="cols"><div class="col">
+    <h2>Message</h2>
+    <textarea id="t-msg" rows="3" placeholder="Type what the screen should say"></textarea>
+    <div class="styles" id="t-style" role="radiogroup" aria-label="Message style">
+      <button data-v="center" class="on" role="radio"><span class="mini mini-center"><i></i></span>Big</button>
+      <button data-v="lower" role="radio"><span class="mini mini-lower"><i></i></span>Corner</button>
+      <button data-v="ticker" role="radio"><span class="mini mini-ticker"><i></i></span>Scrolling</button>
+    </div>
+    <div class="pair">
+      <button class="btn" data-act="text.hide">Hide message</button>
+      <button class="btn take" id="t-show">Show message</button>
+    </div>
+    <div class="recent" id="t-recent"></div>
+
+   </div><div class="col">
+    <h2>Countdown <span class="h2-sub" id="cd-live"></span></h2>
+    <button class="btn take wide first" id="cd-ny">Count down to midnight</button>
+    <div class="rows">
+      <div class="row">
+        <input type="time" id="cd-at" step="1" aria-label="Time to count to">
+        <button class="btn sm" id="cd-at-go">Count to this time</button>
+      </div>
+      <div class="row">
+        <input type="number" id="cd-min" min="0.1" step="0.5" placeholder="Minutes" aria-label="Minutes">
+        <button class="btn sm" id="cd-min-go">Start timer</button>
+      </div>
+    </div>
+    <label class="field"><span>Words above the numbers</span><input id="cd-label" placeholder="2027 is almost here"></label>
+    <label class="field"><span>Words at zero</span><input id="cd-end" placeholder="Happy New Year!"></label>
+    <label class="field"><span>Also play at zero</span><select id="cd-zero"></select></label>
+    <div class="rows">
+      <div class="row">
+        <span class="row-label">Show the countdown</span>
+        <button class="switch" id="cd-vis" data-act="countdown.show" role="switch" aria-checked="false" aria-label="Show the countdown"></button>
+      </div>
+    </div>
+    <div class="pair">
+      <button class="btn" id="cd-test">Try 10 seconds</button>
+      <button class="btn danger" data-act="countdown.cancel">Cancel countdown</button>
+    </div>
+   </div></div>
+  </section>
+</main>
+
+<nav id="tabs" aria-label="Sections">
+  <div class="brand">Tally</div>
+  <button data-tab="screen" class="on">Screen</button>
+  <button data-tab="slides">Slides</button>
+  <button data-tab="media">Media</button>
+  <button data-tab="music">Music</button>
+  <button data-tab="sounds">Sounds</button>
+  <button data-tab="text">Text</button>
+</nav>
+
+<div id="sheet" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+  <div class="sheet-back"></div>
+  <div class="sheet-box">
+    <div class="sheet-head">
+      <img id="sheet-img" alt="">
+      <div id="sheet-title"></div>
+    </div>
+    <div id="sheet-actions"></div>
+    <button class="btn wide" id="sheet-cancel">Cancel</button>
+  </div>
+</div>
+
+<div id="help" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+  <div class="sheet-back"></div>
+  <div class="sheet-box help-box">
+    <h2 id="help-title">How it works</h2>
+    <p><b>Files</b> live in the media folder next to the app on the laptop: music, videos, images, slides and sounds. After adding files, tap Rescan media.</p>
+    <p><b>PowerPoint</b> files in media/slides turn into slides by themselves. Animations and videos inside slides don't carry over, so put those videos in media/videos.</p>
+    <p><b>Playlists</b> are folders inside media/music, like media/music/Dancing. Each folder shows up as a playlist on the Music tab.</p>
+    <p><b>Layers:</b> the background stays behind everything. Slides, pictures and videos play on top of it. Clear goes back to the background.</p>
+    <p><b>Laptop keys</b> if your phone dies: arrows change slides, B blackout, M music, N next song, Space video, C clear, W welcome screen.</p>
+    <p><b>On a computer</b> you can use keys here too: arrows change slides, B blackout, M music, N next song.</p>
+    <p><b>On a phone</b> swipe the big slide left or right to change slides.</p>
+    <p><b>Your phone:</b> set a longer screen timeout so it doesn't lock mid-party.</p>
+    <button class="btn wide" id="help-close">Close</button>
+  </div>
+</div>
+
+<div id="toast" role="status"></div>
+<script src="/remote.js"></script>
+</body>
+</html>

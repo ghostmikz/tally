@@ -1,0 +1,8 @@
+dist/
+tally
+tally.exe
+media/
+settings.json
+.show-browser/
+.show-firefox/
+design/
