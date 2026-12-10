@@ -20,7 +20,7 @@ START
    - Windows may say "Windows protected your PC": click More info, then Run anyway.
    - If Windows asks about the firewall: click Allow.
 4. The show screen opens full-screen. Scan the QR code with your phone.
-   The 4-digit code is in the black window (and in settings.json).
+   The 4-digit code is in the black window. It is new every time Tally starts.
 5. Keep the black window open during the party. If it gets closed by
    accident, start Tally again: it comes back the way it was (music paused).
 6. New files you put in the media folder show up by themselves after a
@@ -64,7 +64,6 @@ TIPS
 
 settings.json
   port              network port (default 8080)
-  remote_code       code the phone needs
   open_show_window  open the show screen on start (true/false)
   show_window_x/y   where the show window opens. Leave both at 0 to find the
                     second screen by itself

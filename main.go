@@ -20,7 +20,7 @@ var webFS embed.FS
 
 type Settings struct {
 	Port           int    `json:"port"`
-	RemoteCode     string `json:"remote_code"`
+	RemoteCode     string `json:"-"`
 	OpenShowWindow bool   `json:"open_show_window"`
 	ShowWindowX    int    `json:"show_window_x"`
 	ShowWindowY    int    `json:"show_window_y"`
@@ -160,11 +160,8 @@ func loadSettings() {
 	if settings.Port == 0 {
 		settings.Port = 8080
 	}
-	if settings.RemoteCode == "" {
-		r := rand.New(rand.NewSource(time.Now().UnixNano()))
-		settings.RemoteCode = fmt.Sprintf("%04d", r.Intn(10000))
-		changed = true
-	}
+	r := rand.New(rand.NewSource(time.Now().UnixNano()))
+	settings.RemoteCode = fmt.Sprintf("%04d", r.Intn(10000))
 	if changed {
 		out, _ := json.MarshalIndent(settings, "", "  ")
 		os.WriteFile(path, out, 0o644)
