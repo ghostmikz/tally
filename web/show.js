@@ -339,6 +339,7 @@ function setText(t) {
       span.style.animationDuration = Math.max(8, w / 220) + "s";
     });
     if (t.style === "center") setTimeout(() => fitText(center.querySelector("p"), center), 0);
+    if (t.style === "lower") setTimeout(() => fitLower(lower), 0);
   }
   center.classList.toggle("on", !!on && t.style === "center");
   lower.classList.toggle("on", !!on && t.style === "lower");
@@ -353,6 +354,16 @@ function fitText(p, box) {
   while (size > 3 && (p.scrollHeight > maxH || p.scrollWidth > maxW)) {
     size -= 0.5;
     p.style.fontSize = size * vh + "px";
+  }
+}
+
+function fitLower(box) {
+  const vh = window.innerHeight / 100;
+  let size = 4.6;
+  box.style.fontSize = size * vh + "px";
+  while (size > 2.4 && box.scrollHeight > box.clientHeight) {
+    size -= 0.2;
+    box.style.fontSize = size * vh + "px";
   }
 }
 
@@ -510,6 +521,7 @@ document.addEventListener("mousemove", () => {
 document.body.classList.add("idle");
 window.addEventListener("resize", () => {
   if (S && S.text.visible && S.text.style === "center") fitText($("#text .center p"), $("#text .center"));
+  if (S && S.text.visible && S.text.style === "lower") fitLower($("#text .lower"));
 });
 
 /* keep the laptop screen from going to sleep */

@@ -36,7 +36,7 @@
     letter-spacing: -.02em; white-space: pre-wrap; overflow-wrap: break-word; max-width: 100%; text-wrap: balance; }
   #text .lower { position: absolute; left: 4.5vw; bottom: 7vh; max-width: 70vw; background: rgba(12, 19, 48, .92);
     padding: 2.4vh 2.6vw 2.6vh; border-radius: 1.2vh; font-size: 4.6vh; font-weight: 600; line-height: 1.2;
-    transform: translateY(3vh); opacity: 0; transition: opacity .45s, transform .45s cubic-bezier(.2,.8,.2,1); white-space: pre-wrap; }
+    transform: translateY(3vh); opacity: 0; transition: opacity .45s, transform .45s cubic-bezier(.2,.8,.2,1); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 42vh; overflow: hidden; }
   #text .lower.on { transform: none; opacity: 1; }
   #text .ticker { position: absolute; left: 0; right: 0; bottom: 0; height: 9.5vh; background: rgba(12, 19, 48, .94);
     overflow: hidden; opacity: 0; transition: opacity .45s; display: flex; align-items: center; }

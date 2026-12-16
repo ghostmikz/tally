@@ -149,6 +149,24 @@ $("#monitor").addEventListener("click", () => {
 });
 if (localStorage.getItem("pc-big")) $("#top").classList.add("big");
 
+/* slim bar once the big header is scrolled away */
+const dismissed = new Set();
+$("#alerts").addEventListener("click", (e) => {
+  const x = e.target.closest(".alert-x");
+  if (!x) return;
+  dismissed.add(x.dataset.k);
+  render();
+});
+if (window.IntersectionObserver) {
+  new IntersectionObserver((en) => {
+    const gone = !en[0].isIntersecting;
+    $("#slim").classList.toggle("on", gone);
+    $("#slim-black").tabIndex = gone ? 0 : -1;
+    $("#slim").setAttribute("aria-hidden", gone ? "false" : "true");
+  }, { rootMargin: "-64px 0px 0px 0px" }).observe($(".top-grid"));
+}
+$("#mini-title").addEventListener("click", () => showTab("music"));
+
 /* ---------- helpers ---------- */
 const fmt = (s) => {
   s = Math.max(0, Math.floor(s || 0));
@@ -159,10 +177,10 @@ const baseName = (p) => (p || "").split("/").pop().replace(/\.[^.]+$/, "");
 function nameOf(p) {
   if (!LIB || !p) return baseName(p);
   const song = LIB.music.find((x) => x.path === p);
-  if (song) return song.title || song.name;
+  if (song) return clean(song.title || song.name);
   for (const k of ["music", "videos", "images", "sounds"]) {
     const f = LIB[k].find((x) => x.path === p);
-    if (f) return f.name;
+    if (f) return k === "sounds" ? clean(f.name) : f.name;
   }
   return baseName(p);
 }
@@ -170,6 +188,13 @@ function describe(item) {
   if (!item) return null;
   if (item.kind === "slide") return item.deck + ", slide " + (item.index + 1) + " of " + item.total;
   return nameOf(item.path);
+}
+function clean(name) {
+  const s = String(name || "");
+  return s.replace(/^(?:\d{1,3}\s*[-._)]|0\d{0,2}\s)\s*(?=\S)/, "") || s;
+}
+function matches(name, q) {
+  return !q || String(name).toLowerCase().includes(q);
 }
 function el(tag, cls, html) {
   const e = document.createElement(tag);
@@ -392,13 +417,19 @@ function buildMediaGrid() {
   const grid = $("#media-grid");
   grid.innerHTML = "";
   const list = LIB[mediaTab];
+  const q = $("#media-search").value.trim().toLowerCase();
+  let shown = 0;
   list.forEach((f) => {
+    if (!matches(f.name, q)) return;
+    shown++;
     const b = thumbButton(f.path, f.name, mediaTab === "videos" ? "video" : "");
     b.addEventListener("click", () => openSheet(f, mediaTab === "videos" ? "video" : "image"));
     grid.appendChild(b);
     const v = $("video", b);
     if (v) lazyVideo.observe(v);
   });
+  $("#media-search").classList.toggle("hidden", list.length < 12);
+  $("#media-none").classList.toggle("hidden", !(list.length && !shown));
   const empty = $("#media-empty");
   empty.classList.toggle("hidden", list.length > 0);
   empty.innerHTML = mediaTab === "videos"
@@ -411,6 +442,7 @@ $$("#media-seg button").forEach((b) => b.addEventListener("click", () => {
   buildMediaGrid();
   render();
 }));
+$("#media-search").addEventListener("input", () => { buildMediaGrid(); render(); });
 
 function playlistTracks(name) {
   if (!name) return LIB.music;
@@ -444,8 +476,8 @@ function buildMusicList() {
   const q = $("#m-search").value.trim().toLowerCase();
   const songs = playlistTracks(viewPlaylist);
   songs.forEach((f, i) => {
-    const label = viewPlaylist ? f.title || f.name : f.name;
-    if (q && !label.toLowerCase().includes(q)) return;
+    const label = clean(viewPlaylist ? f.title || f.name : f.name);
+    if (!matches(label, q) && !matches(f.name, q)) return;
     const b = el("button", "track", '<span class="n">' + (i + 1) + '</span><span class="t">' + esc(label) + '</span><span class="st">Playing</span>');
     b.dataset.path = f.path;
     b.addEventListener("click", () => api("music.play", { path: f.path, key: "playlist", str: viewPlaylist || "" }));
@@ -460,8 +492,12 @@ $("#m-search").addEventListener("input", () => { buildMusicList(); render(); });
 function buildPads() {
   const pads = $("#pads");
   pads.innerHTML = "";
+  const q = $("#snd-search").value.trim().toLowerCase();
+  let shown = 0;
   LIB.sounds.forEach((f) => {
-    const b = el("button", "pad", esc(f.name));
+    if (!matches(f.name, q)) return;
+    shown++;
+    const b = el("button", "pad", "<span>" + esc(clean(f.name)) + "</span>");
     b.addEventListener("click", () => {
       api("sound.play", { path: f.path });
       b.classList.add("hit");
@@ -470,7 +506,10 @@ function buildPads() {
     pads.appendChild(b);
   });
   $("#sounds-empty").classList.toggle("hidden", LIB.sounds.length > 0);
+  $("#snd-search").classList.toggle("hidden", LIB.sounds.length < 12);
+  $("#snd-none").classList.toggle("hidden", !(LIB.sounds.length && !shown));
 }
+$("#snd-search").addEventListener("input", buildPads);
 
 /* ---------- action sheet for pictures / videos ---------- */
 function openSheet(f, kind) {
@@ -557,13 +596,19 @@ function render() {
   $("#now-sub").textContent = sub.join(", ");
   $("#btn-black").classList.toggle("on", S.black);
   $("#btn-black").textContent = S.black ? "Bring back" : "Blackout";
+  $("#slim").classList.toggle("offline", offline);
+  $("#slim-tally").textContent = $("#tally-text").textContent;
+  $("#slim-now").textContent = nowTxt;
+  $("#slim-black").classList.toggle("on", S.black);
+  $("#slim-black").textContent = $("#btn-black").textContent;
 
   // alerts
   const alerts = [];
   if (offline) alerts.push(["bad", 'The show screen isn\'t open on the laptop. <a href="#" data-act="show.open">Open it</a>']);
   if (ST && ST.blocked) alerts.push(["bad", "The laptop's browser blocked sound. Click the show screen once on the laptop."]);
-  if (S.status) alerts.push(["", esc(S.status)]);
-  const ah = alerts.map((a) => '<div class="alert ' + a[0] + '">' + a[1] + "</div>").join("");
+  if (S.status && !dismissed.has(S.status)) alerts.push(["", esc(S.status), S.status]);
+  const ah = alerts.map((a) => '<div class="alert ' + a[0] + '"><span class="alert-t">' + a[1] + "</span>"
+    + (a[2] ? '<button class="alert-x" type="button" data-k="' + esc(a[2]) + '" aria-label="Close">Close</button>' : "") + "</div>").join("");
   if ($("#alerts").dataset.h !== ah) { $("#alerts").innerHTML = ah; $("#alerts").dataset.h = ah; }
 
   const notes = (LIB && LIB.notes) || [];

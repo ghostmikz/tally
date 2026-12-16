@@ -23,6 +23,12 @@
   </form>
 </div>
 
+<div id="slim" class="slim" aria-hidden="true">
+  <span class="tally"><i></i><span id="slim-tally">Live</span></span>
+  <span id="slim-now" class="slim-now"></span>
+  <button id="slim-black" class="blackout" type="button" data-act="black" tabindex="-1">Blackout</button>
+</div>
+
 <aside id="side">
 <header id="top">
   <div class="top-grid">
@@ -154,7 +160,9 @@
       <button data-v="images" class="on">Pictures</button>
       <button data-v="videos">Videos</button>
     </nav>
+    <input class="search hidden" id="media-search" placeholder="Find a file" autocomplete="off" type="search">
     <div class="thumbs two" id="media-grid"></div>
+    <p id="media-none" class="foot hidden">Nothing matches.</p>
     <div id="media-empty" class="empty hidden"></div>
   </section>
 
@@ -190,12 +198,14 @@
   <!-- SOUNDS -->
   <section class="view" data-view="sounds">
     <label class="slider sound-vol"><span>Sound effects volume</span><b id="snd-vol-n"></b><input type="range" min="0" max="100" id="snd-vol"></label>
+    <button class="btn wide" data-act="sound.stop">Stop all sounds</button>
+    <input class="search hidden" id="snd-search" placeholder="Find a sound" autocomplete="off" type="search">
     <div class="pads" id="pads"></div>
+    <p id="snd-none" class="foot hidden">Nothing matches.</p>
     <div id="sounds-empty" class="empty hidden">
       <p class="empty-title">No sound effects yet</p>
       <p>Put short sounds like applause or a drum roll in <b>media/sounds</b> on the laptop.</p>
     </div>
-    <button class="btn wide" data-act="sound.stop">Stop all sounds</button>
   </section>
 
   <!-- MESSAGES -->
